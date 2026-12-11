@@ -8,6 +8,13 @@ The Nexus now keeps the Herdr path, process limits and configured text budget. I
 
 An unbound public peer gets `UnboundPeer`, with no pane operation performed. A failed emission lane answers `Unobserved` with its actual reason: unsubmitted, rejected before execution, or submitted but unanswered. It is neither a Herdr refusal nor an observed success. Each Signal connection now carries one exchange.
 
+**Meta admission changed.** The meta socket admits any peer that can open
+it; 0.12.0 admitted only the paired translator. The place directory is
+created owner-only (0700). The meta socket itself inherits the process
+umask, not an explicit owner-only mode: on Prometheus it was 0755 with
+umask 0022 and 0777 with umask 000. Do not rely on the socket inode alone
+to restrict access.
+
 ## 0.12.0 — one version for the whole Nexus; the owner in the pane's record; the Emission root; the configuration keeper
 
 Every member moves to 0.12.0, each written in its own manifest: core and
