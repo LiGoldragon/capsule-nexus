@@ -1,6 +1,6 @@
 # Upgrades
 
-## Daemon 0.12.2, companion crates 0.12.1 — Ethos Zero 36 and the single-codec serving train
+## 0.12.2 — Ethos Zero 36 and the single-codec serving train
 
 All six members move from 0.12.0. A failed workspace lookup skips adoption without discarding an otherwise observed pane and agent listing. Rebuild the daemon, translator and clients as a pair: the internal call contracts, bootstrap and exchange framing changed. Capsule now uses ordinary contract 5.0.0 and meta contract 2.0.2 on Signal 13. The Operation declaration is a Library of the same types, still matched by hand. The former Memory root is a Matrix. The pane owner, pending creation and change answer keep their record layouts. 0.12.0 has no on-disk store to reopen.
 
