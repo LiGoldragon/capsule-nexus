@@ -26,7 +26,6 @@ impl translator_contract::Emittable for Emission {
     }
 }
 
-
 const MANAGED_WORKSPACE_PREFIX: &str = "capsule-nexus-v0:";
 
 /// Encodes the creation correlation into the one external workspace label.

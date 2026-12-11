@@ -18,8 +18,8 @@ use emission_capsule_nexus::PaneObservation;
 use generated::memory::{Answer, OwnedPane, PendingCreation};
 use nexus::{Capacity, Publisher, Publishing, Reached};
 use signal_capsule_nexus::{
-    Attempt, Command, CreationId, Keys, Known, Label, MatrixRefusal, ObservedEffect,
-    Outcome, Owner, Pane, Panes, Refusal, Session, State, StorePhase, StoreRefusal, Text,
+    Attempt, Command, CreationId, Keys, Known, Label, MatrixRefusal, ObservedEffect, Outcome,
+    Owner, Pane, Panes, Refusal, Session, State, StorePhase, StoreRefusal, Text,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -793,11 +793,17 @@ mod tests {
             self.memory.reconcile_listing(session, observed, protected)
         }
 
-        fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MatrixRefusal> {
+        fn pending(
+            &self,
+            creation_id: &CreationId,
+        ) -> Result<Option<PendingCreation>, MatrixRefusal> {
             self.memory.pending(creation_id)
         }
 
-        fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MatrixRefusal> {
+        fn pending_in_session(
+            &self,
+            session: &Session,
+        ) -> Result<Vec<PendingCreation>, MatrixRefusal> {
             self.memory.pending_in_session(session)
         }
 
@@ -863,16 +869,14 @@ mod tests {
 
     fn seeded() -> InMemory {
         let mut memory = InMemory::default();
-        memory
-            .store_owned(OwnedPane {
-                owner: owner(),
-                pane: pane(),
-                workspace: workspace(),
-                label_option: Some(Label("mind/versionOne".into())),
-                state: State::Open,
-                attempt: Attempt::Settled,
-            })
-            ;
+        memory.store_owned(OwnedPane {
+            owner: owner(),
+            pane: pane(),
+            workspace: workspace(),
+            label_option: Some(Label("mind/versionOne".into())),
+            state: State::Open,
+            attempt: Attempt::Settled,
+        });
         memory
     }
 
@@ -892,7 +896,10 @@ mod tests {
     fn a_created_pane_records_its_owner_and_is_no_one_elses() {
         let mut core = Core::new(InMemory::default());
         core.prepare_creation(pending()).expect("pending creation");
-        assert_eq!(core.create(creation_id(), ExternalResult::Succeeded(pane())), Ok(Outcome::Created(pane())));
+        assert_eq!(
+            core.create(creation_id(), ExternalResult::Succeeded(pane())),
+            Ok(Outcome::Created(pane()))
+        );
         let owned = core.memory().owned(&pane()).expect("read").expect("owned");
         assert_eq!(owned.owner, owner());
         assert_eq!(core.preflight_owned(&pane(), &owner()), Ok(()));
@@ -954,10 +961,19 @@ mod tests {
         use nexus::Unobserved::Unanswered;
         let mut core = Core::new(seeded());
         core.prepare_creation(pending()).expect("pending creation");
-        assert_eq!(core.create(creation_id(), ExternalResult::Unobserved(Unanswered)), Err(Unanswered));
-        assert_eq!(core.memory().pending(&creation_id()).unwrap(), Some(pending()));
+        assert_eq!(
+            core.create(creation_id(), ExternalResult::Unobserved(Unanswered)),
+            Err(Unanswered)
+        );
+        assert_eq!(
+            core.memory().pending(&creation_id()).unwrap(),
+            Some(pending())
+        );
         let before = core.memory().owned(&pane()).unwrap().unwrap();
-        assert_eq!(core.close(pane(), ExternalResult::Unobserved(Unanswered)), Err(Unanswered));
+        assert_eq!(
+            core.close(pane(), ExternalResult::Unobserved(Unanswered)),
+            Err(Unanswered)
+        );
         let after = core.memory().owned(&pane()).unwrap().unwrap();
         assert_eq!(after.state, before.state);
         assert_eq!(after.attempt, Attempt::Uncertain);

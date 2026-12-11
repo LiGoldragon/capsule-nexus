@@ -91,7 +91,7 @@
             ''
           ) workspace.workspaceMembers;
         extraChecks =
-          { pkgs, workspace, doc, ... }:
+          { pkgs, workspace, toolchain, doc, ... }:
           let
             lintChecks = lib.listToAttrs (
             lib.concatMap (member: [
@@ -137,6 +137,12 @@
           checked
           // lintChecks
           // {
+            fmt = pkgs.runCommand "capsule-nexus-fmt" { nativeBuildInputs = [ toolchain ]; } ''
+              export HOME="$TMPDIR"
+              cd ${./.}
+              cargo fmt --all --check
+              touch "$out"
+            '';
             generated = pkgs.runCommand "herdr-generated-contracts" {
               contracts = lib.attrValues checked;
             } ''

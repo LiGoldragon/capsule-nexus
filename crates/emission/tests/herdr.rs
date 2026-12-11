@@ -1,8 +1,7 @@
 use emission_capsule_nexus::{
-    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, HerdrCall, Timeout, Keys_Data, Verb,
+    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, HerdrCall, Keys_Data, Timeout, Verb,
     WorkspaceCreate_Data,
 };
-use translator_contract::{Bounds, Emittable, OutputLimit, Program as ContractProgram, Timeout as ProcessTimeout};
 use signal_capsule_nexus::{
     AgentKind, AgentName, Command, Executable, Keys, Name, PaneId, Program, Root, Session, State,
     Text, Value, Variable,
@@ -12,6 +11,9 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use translator_contract::{
+    Bounds, Emittable, OutputLimit, Program as ContractProgram, Timeout as ProcessTimeout,
+};
 
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
 
@@ -63,7 +65,10 @@ impl Fixture {
                 timeout: ProcessTimeout(timeout),
                 output_limit: OutputLimit(64 * 1024),
             },
-            herdr: Herdr { session: Session("main".into()), verb },
+            herdr: Herdr {
+                session: Session("main".into()),
+                verb,
+            },
         }
     }
 
@@ -128,17 +133,16 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     let fixture = Fixture::new(SUCCESS_SCRIPT);
 
     let created = execute(&fixture.herdr(Verb::WorkspaceCreate(WorkspaceCreate_Data {
-            creation_id: signal_capsule_nexus::CreationId {
-                instance_id: signal_capsule_nexus::InstanceId("fixture".into()),
-                sequence: signal_capsule_nexus::Sequence(1),
-            },
-            root: Root("/work with space".into()),
-            variable_vector: vec![Variable {
-                name: Name("A".into()),
-                value: Value("one two".into()),
-            }],
-        })),
-    );
+        creation_id: signal_capsule_nexus::CreationId {
+            instance_id: signal_capsule_nexus::InstanceId("fixture".into()),
+            sequence: signal_capsule_nexus::Sequence(1),
+        },
+        root: Root("/work with space".into()),
+        variable_vector: vec![Variable {
+            name: Name("A".into()),
+            value: Value("one two".into()),
+        }],
+    })));
     assert!(matches!(created, ExternalOutcome::Created(_)));
     assert_eq!(
         fixture.arguments(),
@@ -156,8 +160,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
         ]
     );
 
-    let ExternalOutcome::Workspaces(workspaces) =
-        execute(&fixture.herdr(Verb::WorkspaceList))
+    let ExternalOutcome::Workspaces(workspaces) = execute(&fixture.herdr(Verb::WorkspaceList))
     else {
         panic!("workspace list expected");
     };
@@ -165,16 +168,15 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     assert_eq!(workspaces[0].workspace_id.0, "w");
 
     let started = execute(&fixture.herdr(Verb::AgentStart(AgentStart_Data {
-            pane_id: PaneId("w:p".into()),
-            command: Command {
-                agent_name: AgentName("probe".into()),
-                agent_kind: AgentKind::Codex,
-                executable: Executable::Explicit(Program("/opt/codex".into())),
-                string_vector: vec!["--model".into(), "x y".into()],
-            },
-            timeout: Timeout(5_000),
-        })),
-    );
+        pane_id: PaneId("w:p".into()),
+        command: Command {
+            agent_name: AgentName("probe".into()),
+            agent_kind: AgentKind::Codex,
+            executable: Executable::Explicit(Program("/opt/codex".into())),
+            string_vector: vec!["--model".into(), "x y".into()],
+        },
+        timeout: Timeout(5_000),
+    })));
     assert_eq!(started, ExternalOutcome::Started(State::Idle));
     assert_eq!(
         fixture.arguments(),
@@ -200,10 +202,9 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
 
     assert_eq!(
         execute(&fixture.herdr(Verb::AgentPrompt(AgentPrompt_Data {
-                pane_id: PaneId("w:p".into()),
-                text: Text("hello there".into()),
-            })),
-        ),
+            pane_id: PaneId("w:p".into()),
+            text: Text("hello there".into()),
+        })),),
         ExternalOutcome::Done
     );
     assert_eq!(
@@ -213,10 +214,9 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
 
     assert_eq!(
         execute(&fixture.herdr(Verb::Keys(Keys_Data {
-                pane_id: PaneId("w:p".into()),
-                keys: Keys(vec!["ctrl-c".into(), "x y".into()]),
-            })),
-        ),
+            pane_id: PaneId("w:p".into()),
+            keys: Keys(vec!["ctrl-c".into(), "x y".into()]),
+        })),),
         ExternalOutcome::Done
     );
     assert_eq!(
@@ -233,8 +233,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     );
 
     assert_eq!(
-        execute(&fixture.herdr(Verb::PaneClose(PaneId("w:p".into()))),
-        ),
+        execute(&fixture.herdr(Verb::PaneClose(PaneId("w:p".into()))),),
         ExternalOutcome::Done
     );
 

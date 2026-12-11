@@ -6,7 +6,9 @@
 use capsule_nexus_translator::CapsuleTranslator;
 use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload};
 use shared_translator::placement::Place;
-use shared_translator::{FrameCapacity, FrameReading, FrameWriting, Restorable, Signal, Signalizable};
+use shared_translator::{
+    FrameCapacity, FrameReading, FrameWriting, Restorable, Signal, Signalizable,
+};
 use signal::{Contracted, Delivery, Dispatch};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -88,8 +90,8 @@ impl Fixture {
                 panic!("the translator sends its query");
             };
             let response = Delivery::Answer(answer(query))
-            .signalize()
-            .expect("response signal");
+                .signalize()
+                .expect("response signal");
             stream.write_frame(&response, capacity).expect("response");
             stream
                 .write_frame(
@@ -115,7 +117,10 @@ impl Fixture {
         let place = self.place();
         let serving = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("translator connection");
-            let budget = ValidTextBudget { nodes: 4096, depth: 32 };
+            let budget = ValidTextBudget {
+                nodes: 4096,
+                depth: 32,
+            };
             Connection {
                 translator: &CapsuleTranslator,
                 place: &place,
@@ -162,9 +167,9 @@ fn ordinary_text_is_read_into_an_input_and_its_output_written_back_as_text() {
             call.public_input.0,
             signal_capsule_nexus::Input::List(signal_capsule_nexus::Session("main".into()))
         );
-        public_call::Output::Answered(public_payload::Output(signal_capsule_nexus::Output::Listed(
-            signal_capsule_nexus::Outcome::Listed(vec![]),
-        )))
+        public_call::Output::Answered(public_payload::Output(
+            signal_capsule_nexus::Output::Listed(signal_capsule_nexus::Outcome::Listed(vec![])),
+        ))
     });
     assert_eq!(
         fixture.request(Endpoint::Public, TextLane::PublicText, "List.main"),

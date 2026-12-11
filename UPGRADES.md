@@ -1,5 +1,12 @@
 # Upgrades
 
+## 0.12.5 — the default gate checks Rust formatting
+
+`checks.fmt` runs `cargo fmt --all --check` with the workspace’s pinned
+toolchain. It can run on its own and is part of `checks.default`. All six
+members are formatted; the nine generated Rust files are unchanged. This
+revision changes no runtime behavior or stored format.
+
 ## 0.12.4 — a session subscription needs no owner
 
 A signal peer without a binding can subscribe to a session. Changing or

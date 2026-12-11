@@ -22,7 +22,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Both sockets' connections, the public socket's subscriptions and the
     // actor that owns the Capsule's state run on this runtime; the accepting
     // stays on threads of its own.
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
     let dispatcher = capsule_nexus_daemon::Dispatcher::new(
         bootstrap.paths(),
         bootstrap.configuration_store(),
@@ -52,7 +54,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let accepted = match bootstrap.accept_public() {
             Ok(accepted) => accepted,
             Err(error) => {
-                return Err(format!("Capsule Nexus public listener failed permanently: {error}").into());
+                return Err(
+                    format!("Capsule Nexus public listener failed permanently: {error}").into(),
+                );
             }
         };
         let Some(configuration) = bootstrap.snapshot() else {

@@ -8,16 +8,18 @@
 
 use crate::argument::{Arguable, ListArgument, PaneCloseArgument};
 use crate::{
-    AgentListing, AgentPrompt_Data, AgentStart_Data, ExternalOutcome, HerdrCall,
-    PaneListing, Keys_Data, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId,
-    WorkspaceLabel, WorkspaceListing,
+    AgentListing, AgentPrompt_Data, AgentStart_Data, ExternalOutcome, HerdrCall, Keys_Data,
+    PaneListing, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel,
+    WorkspaceListing,
 };
 use serde::Deserialize;
 use signal_capsule_nexus::{
     AgentKind, ErrorCode, Executable, ExitStatus, Message, Pane, PaneId, Refusal, Session, State,
 };
 use std::collections::HashSet;
-use translator_contract::{Argument, Arguments, Emittable, ProcessCall, ProcessOutcome, Returned, StandardInput};
+use translator_contract::{
+    Argument, Arguments, Emittable, ProcessCall, ProcessOutcome, Returned, StandardInput,
+};
 
 /// One typed herdr call: the command line the emission is, and what the
 /// translator observed of it.
@@ -126,11 +128,7 @@ impl Arguable for AgentPrompt_Data {
 
 impl Arguable for Keys_Data {
     fn arguments(&self) -> Vec<String> {
-        let mut arguments = vec![
-            "pane".into(),
-            "send-keys".into(),
-            self.pane_id.0.clone(),
-        ];
+        let mut arguments = vec!["pane".into(), "send-keys".into(), self.pane_id.0.clone()];
         arguments.extend(self.keys.0.iter().cloned());
         arguments
     }
@@ -138,11 +136,7 @@ impl Arguable for Keys_Data {
 
 impl Arguable for PaneCloseArgument {
     fn arguments(&self) -> Vec<String> {
-        vec![
-            "pane".into(),
-            "close".into(),
-            self.0.0.clone(),
-        ]
+        vec!["pane".into(), "close".into(), self.0 .0.clone()]
     }
 }
 
@@ -163,14 +157,18 @@ trait ExternalCommand: Arguable {
 }
 
 impl ExternalCommand for WorkspaceCreate_Data {
-    fn response_id(&self) -> &'static str { "cli:workspace:create" }
+    fn response_id(&self) -> &'static str {
+        "cli:workspace:create"
+    }
     fn decode_success(&self, stdout: &[u8], session: &Session) -> ExternalOutcome {
         decode_workspace(stdout, session)
     }
 }
 
 impl ExternalCommand for AgentStart_Data {
-    fn response_id(&self) -> &'static str { "cli:agent:start" }
+    fn response_id(&self) -> &'static str {
+        "cli:agent:start"
+    }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
         decode_start(
             stdout,
@@ -182,21 +180,31 @@ impl ExternalCommand for AgentStart_Data {
 }
 
 impl ExternalCommand for AgentPrompt_Data {
-    fn response_id(&self) -> &'static str { "cli:agent:prompt" }
+    fn response_id(&self) -> &'static str {
+        "cli:agent:prompt"
+    }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
         decode_prompt(stdout, &self.pane_id.0)
     }
 }
 
 impl ExternalCommand for Keys_Data {
-    fn response_id(&self) -> &'static str { "cli:pane:send-keys" }
+    fn response_id(&self) -> &'static str {
+        "cli:pane:send-keys"
+    }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
-        if stdout.is_empty() { ExternalOutcome::Done } else { ExternalOutcome::Uncertain }
+        if stdout.is_empty() {
+            ExternalOutcome::Done
+        } else {
+            ExternalOutcome::Uncertain
+        }
     }
 }
 
 impl ExternalCommand for PaneCloseArgument {
-    fn response_id(&self) -> &'static str { "cli:pane:close" }
+    fn response_id(&self) -> &'static str {
+        "cli:pane:close"
+    }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
         decode_ok(stdout, Some(self.response_id()))
     }
@@ -573,7 +581,8 @@ mod tests {
             panic!("pane listing expected");
         };
         assert_eq!(panes.len(), 3);
-        let ExternalOutcome::Agents(agents) = decode_agents(agents.as_bytes(), &Session("main".into()))
+        let ExternalOutcome::Agents(agents) =
+            decode_agents(agents.as_bytes(), &Session("main".into()))
         else {
             panic!("agent listing expected");
         };
