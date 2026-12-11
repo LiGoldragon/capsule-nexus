@@ -211,3 +211,38 @@ fn every_meta_input_is_carried_whole_to_the_nexus() {
     );
     nexus.join().expect("Nexus thread");
 }
+
+/// A pane input on the meta lane is carried as Configure is: read into the
+/// meta contract's input, enveloped whole for the Nexus, and its outcome
+/// written back as text.
+#[test]
+fn a_meta_pane_input_is_carried_whole_to_the_nexus_and_its_outcome_written_back() {
+    use core_meta_capsule_nexus::{Input, Output, Prompt_Data};
+    use signal_capsule_nexus::{Outcome, Pane, PaneId, Session, Text};
+    let fixture = Fixture::new();
+    let pane = Pane {
+        session: Session("main".into()),
+        pane_id: PaneId("pane".into()),
+    };
+    let prompt = Input::Prompt(Prompt_Data {
+        pane: pane.clone(),
+        text: Text("hello".into()),
+    });
+    let prompted = Output::Prompted(Outcome::Unknown(pane));
+    let (carried, answered) = (prompt.clone(), prompted.clone());
+    let nexus = fixture.nexus("capsule-meta.sock", move |call: meta_call::Input| {
+        let meta_call::Input::Call(call) = call;
+        assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
+        assert_eq!(call.meta_input.0, carried);
+        meta_call::Output::Answered(meta_payload::Output(answered))
+    });
+    assert_eq!(
+        fixture.request(
+            Endpoint::Meta,
+            TextLane::MetaText,
+            &shared_translator::encode(&prompt)
+        ),
+        [shared_translator::encode(&prompted)]
+    );
+    nexus.join().expect("Nexus thread");
+}

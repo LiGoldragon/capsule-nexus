@@ -33,13 +33,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let meta = Arc::clone(&bootstrap);
+    let surface = Arc::new(capsule_nexus_daemon::MetaSurface::new(
+        Arc::clone(&bootstrap),
+        dispatcher.clone(),
+    ));
     let meta_runtime = runtime.handle().clone();
     std::thread::spawn(move || loop {
         match meta.accept_meta() {
             Ok(stream) => {
                 meta_runtime.spawn(capsule_nexus_daemon::MetaConnection::serve(
                     stream,
-                    Arc::clone(&meta),
+                    Arc::clone(&surface),
                     meta.admission(),
                 ));
             }

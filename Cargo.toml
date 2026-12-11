@@ -10,7 +10,7 @@ rust-version = "1.89"
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "740e59ca7f30ab6faa675537d896fb9a38f46d1c" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
 signal-capsule-nexus = { git = "https://github.com/LiGoldragon/signal-capsule-nexus", rev = "eba1f5aed9e38104086bd4758fa6c0d65144d5fe", default-features = false }
-meta-signal-capsule-nexus = { git = "https://github.com/LiGoldragon/meta-signal-capsule-nexus", rev = "24c08f97cadeffaf8ebd5ae6bf4c5d252301082c", default-features = false }
+meta-signal-capsule-nexus = { git = "https://github.com/LiGoldragon/meta-signal-capsule-nexus", rev = "f5f733e2ab83725266744730b47beb307729fc87", default-features = false }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "5864ab82392be20e01708a01c92c2e3638c49461", default-features = false }
 nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }
 nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4", default-features = false }

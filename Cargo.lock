@@ -51,7 +51,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-nexus-core"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "datom-codec",
  "emission-capsule-nexus",
@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "capsule-nexus-core",
  "capsule-nexus-wire",
@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "capsule-nexus-wire",
  "core-meta-capsule-nexus",
@@ -111,12 +111,13 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "core-meta-capsule-nexus",
  "datom-codec",
  "meta-signal-capsule-nexus",
  "mio",
+ "nexus",
  "nexus-exchange",
  "protos",
  "rkyv",
@@ -141,13 +142,15 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "core-meta-capsule-nexus"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "datom-codec",
  "meta-signal-capsule-nexus",
+ "nexus",
  "protos",
  "rkyv",
  "signal",
+ "signal-capsule-nexus",
 ]
 
 [[package]]
@@ -184,7 +187,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "emission-capsule-nexus"
-version = "0.12.5"
+version = "0.12.6"
 dependencies = [
  "datom-codec",
  "protos",
@@ -415,13 +418,15 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-capsule-nexus"
-version = "2.0.3"
-source = "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=24c08f97cadeffaf8ebd5ae6bf4c5d252301082c#24c08f97cadeffaf8ebd5ae6bf4c5d252301082c"
+version = "3.0.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=f5f733e2ab83725266744730b47beb307729fc87#f5f733e2ab83725266744730b47beb307729fc87"
 dependencies = [
  "datom-codec",
+ "nexus",
  "protos",
  "rkyv",
  "signal",
+ "signal-capsule-nexus",
  "translator",
 ]
 

@@ -11,6 +11,11 @@ The daemon binds those settings at the emission socket. Only the translator
 enables the Herdr interpreter; it emits a bounded `ProcessCall` with null
 standard input. The shared adapter serves Capsule’s ordinary and meta calls.
 
+The ordinary surface acts only on the panes its caller owns. The meta
+surface is the root of the Nexus: beside Configure it carries Create, Start,
+Prompt, Press, Close, List and Subscribe, and acts on any pane, whoever owns
+it. A pane it creates is recorded under the login its call carries.
+
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the
 session's panes that are not Dead, whoever owns them, then each pane that

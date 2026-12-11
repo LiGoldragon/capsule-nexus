@@ -93,39 +93,183 @@ impl Bootstrap {
     }
 }
 
-/// One meta connection, served with the Bootstrap's bodies.
-pub type MetaConnection = nexus_serving::MetaConnection<Bootstrap>;
+/// One meta connection, served with the meta surface's bodies.
+pub type MetaConnection = nexus_serving::MetaConnection<MetaSurface>;
 
-/// The meta socket answers each Call once, with what configuring its setting
-/// answers. The meta contract has no subscription, so its stream carries no
-/// frame: its state and change are uninhabited.
-impl MetaAnswering for Bootstrap {
+/// The meta surface, the root of the Nexus: a Configure sets one field of
+/// the configuration, before the Nexus is ready as after, and a pane input
+/// acts on any pane, whoever owns it, once the Nexus is ready.
+pub struct MetaSurface {
+    bootstrap: Arc<Bootstrap>,
+    dispatcher: Dispatcher,
+}
+
+impl MetaSurface {
+    pub fn new(bootstrap: Arc<Bootstrap>, dispatcher: Dispatcher) -> Self {
+        Self {
+            bootstrap,
+            dispatcher,
+        }
+    }
+
+    fn answered(output: core_meta_capsule_nexus::Output) -> capsule_nexus_wire::meta_call::Output {
+        capsule_nexus_wire::meta_call::Output::Answered(capsule_nexus_wire::meta_payload::Output(
+            output,
+        ))
+    }
+}
+
+/// The meta socket's bodies: every exchange is a Call carrying its Caller,
+/// answered once or, for a Subscribe, with the stream of the session's
+/// panes. The contract's own dispatch names the answer of each input.
+impl MetaAnswering for MetaSurface {
     type Component = CapsuleNexus;
     type Query = capsule_nexus_wire::meta_call::Input;
     type Response = capsule_nexus_wire::meta_call::Output;
-    type State = std::convert::Infallible;
-    type Change = std::convert::Infallible;
+    type State = signal_capsule_nexus::Panes;
+    type Change = signal_capsule_nexus::Known;
 
     fn answer(
         &self,
         input: Self::Query,
-    ) -> Reply<Self::Response, std::convert::Infallible, std::convert::Infallible> {
+    ) -> Reply<Self::Response, signal_capsule_nexus::Panes, signal_capsule_nexus::Known> {
+        use core_meta_capsule_nexus::{Answer, Answerable};
         let capsule_nexus_wire::meta_call::Input::Call(call) = input;
-        let response = match call.meta_input.0 {
-            core_meta_capsule_nexus::Input::Configure(setting) => self.configure(setting),
+        let root = RootCall {
+            surface: self,
+            caller: &call.caller,
         };
-        Reply::Once(capsule_nexus_wire::meta_call::Output::Answered(
-            capsule_nexus_wire::meta_payload::Output(response),
-        ))
+        match call.meta_input.0.answer(&root) {
+            Answer::Once(output) => Reply::Once(Self::answered(output)),
+            Answer::Subscribed(stream) => Reply::Subscribed(stream),
+        }
     }
 
     fn subscribed(
-        frame: signal::Frame<std::convert::Infallible, std::convert::Infallible>,
+        frame: signal::Frame<signal_capsule_nexus::Panes, signal_capsule_nexus::Known>,
     ) -> Self::Response {
-        match frame {
-            signal::Frame::Opened(never) | signal::Frame::Lagged(never) => match never {},
-            signal::Frame::Changed(never) => match never {},
+        Self::answered(core_meta_capsule_nexus::Output::Subscribed(frame))
+    }
+}
+
+/// One meta call: the root of the Nexus, acting for the login its envelope
+/// carries.
+struct RootCall<'a> {
+    surface: &'a MetaSurface,
+    caller: &'a shared_translator::Caller,
+}
+
+impl RootCall<'_> {
+    /// The configuration of a ready Nexus. Before it is ready there is no
+    /// herdr to call, so a pane call is unobserved, never submitted.
+    fn ready(&self) -> Result<Arc<ReadyCoreConfiguration>, Unobserved> {
+        self.surface
+            .bootstrap
+            .snapshot()
+            .ok_or(Unobserved::Unsubmitted)
+    }
+
+    /// Attempts a pane operation as the root: on any pane, no owner
+    /// compared, and a pane it creates recorded under the caller's login.
+    fn attempt(
+        &self,
+        operation: capsule_nexus_core::generated::operation::Operation,
+    ) -> capsule_nexus_core::Completion {
+        let configuration = self.ready()?;
+        self.surface
+            .dispatcher
+            .attempt(Actor::Root(self.caller.user_id), operation, configuration)
+    }
+}
+
+impl core_meta_capsule_nexus::Answering for RootCall<'_> {
+    fn configure(
+        &self,
+        set: &meta_signal_capsule_nexus::Set,
+    ) -> Result<core_meta_capsule_nexus::Configured_Data, core_meta_capsule_nexus::Output> {
+        match self.surface.bootstrap.configure(set.clone()) {
+            core_meta_capsule_nexus::Output::Configured(configured) => Ok(configured),
+            refusal => Err(refusal),
         }
+    }
+
+    fn create(
+        &self,
+        workspace: &signal_capsule_nexus::Workspace,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::Operation;
+        self.attempt(Operation::Creating(workspace.clone()))
+            .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn start(
+        &self,
+        start: &core_meta_capsule_nexus::Start_Data,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::{Operation, Starting_Data};
+        self.attempt(Operation::Starting(Starting_Data {
+            pane: start.pane.clone(),
+            command: start.command.clone(),
+            label: start.label.clone(),
+        }))
+        .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn prompt(
+        &self,
+        prompt: &core_meta_capsule_nexus::Prompt_Data,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::{Operation, Prompting_Data};
+        self.attempt(Operation::Prompting(Prompting_Data {
+            pane: prompt.pane.clone(),
+            text: prompt.text.clone(),
+        }))
+        .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn press(
+        &self,
+        press: &core_meta_capsule_nexus::Press_Data,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::{Operation, Pressing_Data};
+        self.attempt(Operation::Pressing(Pressing_Data {
+            pane: press.pane.clone(),
+            keys: press.keys.clone(),
+        }))
+        .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn close(
+        &self,
+        pane: &signal_capsule_nexus::Pane,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::Operation;
+        self.attempt(Operation::Closing(pane.clone()))
+            .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn list(
+        &self,
+        session: &signal_capsule_nexus::Session,
+    ) -> Result<signal_capsule_nexus::Outcome, core_meta_capsule_nexus::Output> {
+        use capsule_nexus_core::generated::operation::Operation;
+        self.attempt(Operation::Listing(session.clone()))
+            .map_err(core_meta_capsule_nexus::Output::Unobserved)
+    }
+
+    fn subscribe(
+        &self,
+        session: &signal_capsule_nexus::Session,
+    ) -> Result<
+        signal::Stream<signal_capsule_nexus::Panes, signal_capsule_nexus::Known>,
+        core_meta_capsule_nexus::Output,
+    > {
+        self.ready()
+            .map_err(core_meta_capsule_nexus::Output::Unobserved)?;
+        self.surface
+            .dispatcher
+            .open_subscription(session.clone())
+            .map_err(core_meta_capsule_nexus::Output::SubscribeRefused)
     }
 }
 
@@ -159,7 +303,37 @@ impl PeerAdmitting for ConfigurationStore {
     }
 }
 
-/// Observation belongs to the session; a pane operation needs an owner.
+/// Who an attempt acts for. A caller of the ordinary surface acts as an
+/// owner, on the panes it owns; a caller of the meta surface acts as the root
+/// of the Nexus, on any pane.
+#[derive(Clone, Debug)]
+pub enum Actor {
+    Owner(shared_translator::Principal),
+    /// The login the call's envelope carries.
+    Root(shared_translator::UserId),
+}
+
+impl Actor {
+    /// Who a pane this actor creates is recorded under: the owner itself, or
+    /// the root's login.
+    fn principal(&self) -> shared_translator::Principal {
+        match self {
+            Self::Owner(principal) => principal.clone(),
+            Self::Root(user_id) => shared_translator::Principal::Login(*user_id),
+        }
+    }
+
+    /// The panes this actor reaches.
+    fn reach(&self) -> capsule_nexus_core::Reach {
+        match self {
+            Self::Owner(principal) => capsule_nexus_core::Reach::Owned(principal.owner()),
+            Self::Root(_) => capsule_nexus_core::Reach::Every,
+        }
+    }
+}
+
+/// Observation belongs to the session; on the ordinary surface a pane
+/// operation needs an owner.
 pub enum ResolvedCall {
     Observe(signal_capsule_nexus::Session),
     Owned(
@@ -227,9 +401,9 @@ impl PublicServing for Dispatcher {
     {
         use signal_capsule_nexus::Answer;
         let answer = match call {
-            ResolvedCall::Observe(session) => self.open_subscription(session),
+            ResolvedCall::Observe(session) => self.observing(session),
             ResolvedCall::Owned(principal, attempt) => {
-                Answer::Once(self.attempt(principal, attempt, configuration))
+                Answer::Once(self.owned(principal, attempt, configuration))
             }
             ResolvedCall::UnboundPeer => Answer::Once(signal_capsule_nexus::Output::UnboundPeer),
         };
@@ -425,15 +599,15 @@ impl Capsule {
         Ok(outcome)
     }
 
-    /// Reserves an owned pane for one attempt.
+    /// Reserves a pane within `reach` for one attempt.
     #[message]
     fn reserve(
         &mut self,
-        principal: shared_translator::Principal,
+        reach: capsule_nexus_core::Reach,
         pane: signal_capsule_nexus::Pane,
     ) -> Result<u64, signal_capsule_nexus::Outcome> {
         use signal_capsule_nexus::Outcome;
-        self.core.preflight_owned(&pane, &principal.owner())?;
+        self.core.preflight(&pane, &reach)?;
         if self.reserved.contains_key(&pane) {
             return Err(Outcome::AttemptInProgress(pane));
         }
@@ -540,12 +714,12 @@ impl Capsule {
         Ok((self.revisions.clone(), pending, owners))
     }
 
-    /// Reconciles a principal's listing and answers it with that
-    /// principal's panes.
+    /// Reconciles a listing and answers it with the panes within the
+    /// caller's reach.
     #[message]
     fn finish_listing(
         &mut self,
-        principal: shared_translator::Principal,
+        reach: capsule_nexus_core::Reach,
         session: signal_capsule_nexus::Session,
         captured: std::collections::HashMap<signal_capsule_nexus::Pane, u64>,
         pending: Vec<capsule_nexus_core::generated::memory::PendingCreation>,
@@ -556,7 +730,7 @@ impl Capsule {
         Ok(match outcome {
             Ok(listed @ signal_capsule_nexus::Outcome::Listed(_)) => {
                 match self.core.owned_in_session(&session) {
-                    Ok(owned) => Ok(filter_listing(listed, &principal.owner(), &owned)),
+                    Ok(owned) => Ok(filter_listing(listed, &reach, &owned)),
                     Err(refusal) => Ok(refusal),
                 }
             }
@@ -707,18 +881,31 @@ fn settled<T, M>(
     })
 }
 
-/// An actor step that ends an attempt: its outcome, or Uncertain when the
+/// An actor step that ends an attempt: its completion, or Uncertain when the
 /// actor that owns the state is gone.
 fn concluded<M>(
-    output: impl FnOnce(signal_capsule_nexus::Outcome) -> signal_capsule_nexus::Output,
     asked: Result<
         capsule_nexus_core::Completion,
         kameo::error::SendError<M, std::convert::Infallible>,
     >,
-) -> signal_capsule_nexus::Output {
-    asked
-        .unwrap_or(Ok(signal_capsule_nexus::Outcome::Uncertain))
-        .map_or_else(signal_capsule_nexus::Output::Unobserved, output)
+) -> capsule_nexus_core::Completion {
+    asked.unwrap_or(Ok(signal_capsule_nexus::Outcome::Uncertain))
+}
+
+/// The ordinary output that carries the outcome of an attempt.
+fn answering(
+    attempt: &capsule_nexus_core::generated::operation::Operation,
+) -> fn(signal_capsule_nexus::Outcome) -> signal_capsule_nexus::Output {
+    use capsule_nexus_core::generated::operation::Operation;
+    use signal_capsule_nexus::Output;
+    match attempt {
+        Operation::Creating(_) => Output::Created,
+        Operation::Starting(_) => Output::Started,
+        Operation::Prompting(_) => Output::Prompted,
+        Operation::Pressing(_) => Output::Pressed,
+        Operation::Closing(_) => Output::Closed,
+        Operation::Listing(_) => Output::Listed,
+    }
 }
 
 impl Dispatcher {
@@ -745,10 +932,8 @@ impl Dispatcher {
         }
     }
 
-    /// Attempts one input as `principal` and answers it: once, or for a
-    /// Subscribe with the stream of the session's panes. Each step on the
-    /// state is one message to the actor; the herdr calls run between them,
-    /// on this thread, which is not the runtime's.
+    /// Attempts one input of the ordinary surface as `principal` and answers
+    /// it: once, or for a Subscribe with the stream of the session's panes.
     pub fn dispatch_as(
         &self,
         principal: shared_translator::Principal,
@@ -757,35 +942,63 @@ impl Dispatcher {
     ) -> signal_capsule_nexus::Answer {
         match operation(query) {
             Ok(attempt) => {
-                signal_capsule_nexus::Answer::Once(self.attempt(principal, attempt, configuration))
+                signal_capsule_nexus::Answer::Once(self.owned(principal, attempt, configuration))
             }
-            Err(session) => self.open_subscription(session),
+            Err(session) => self.observing(session),
         }
     }
 
-    fn attempt(
+    /// Attempts an operation of the ordinary surface for the owner
+    /// `principal` is, and answers it under the operation's name.
+    fn owned(
         &self,
         principal: shared_translator::Principal,
         attempt: capsule_nexus_core::generated::operation::Operation,
         configuration: Arc<ReadyCoreConfiguration>,
     ) -> signal_capsule_nexus::Output {
+        let answered = answering(&attempt);
+        self.attempt(Actor::Owner(principal), attempt, configuration)
+            .map_or_else(signal_capsule_nexus::Output::Unobserved, answered)
+    }
+
+    /// A Subscribe of the ordinary surface: the stream of the session's
+    /// panes, or why it did not open.
+    fn observing(&self, session: signal_capsule_nexus::Session) -> signal_capsule_nexus::Answer {
+        use signal_capsule_nexus::{Answer, Output};
+        self.open_subscription(session).map_or_else(
+            |outcome| Answer::Once(Output::SubscribeRefused(outcome)),
+            Answer::Subscribed,
+        )
+    }
+
+    /// Attempts one operation as `actor`: on a pane within its reach, and a
+    /// pane it creates recorded under its principal. Each step on the state
+    /// is one message to the actor; the herdr calls run between them, on
+    /// this thread, which is not the runtime's. The completion is the
+    /// operation's outcome, or the emission unobserved.
+    fn attempt(
+        &self,
+        actor: Actor,
+        attempt: capsule_nexus_core::generated::operation::Operation,
+        configuration: Arc<ReadyCoreConfiguration>,
+    ) -> capsule_nexus_core::Completion {
         use capsule_nexus_core::generated::operation::Operation;
         use emission_capsule_nexus::{
             AgentPrompt_Data, AgentStart_Data, Herdr, Keys_Data, Verb, WorkspaceCreate_Data,
         };
-        use signal_capsule_nexus::Output;
+        let reach = actor.reach();
         match attempt {
             Operation::Creating(workspace) => {
                 let creation_id = match settled(
                     self.capsule
                         .ask(PrepareCreation {
-                            principal: principal.clone(),
+                            principal: actor.principal(),
                             workspace: workspace.clone(),
                         })
                         .blocking_send(),
                 ) {
                     Ok(creation_id) => creation_id,
-                    Err(outcome) => return Output::Created(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
                 let external = self.execute(
                     &configuration,
@@ -799,7 +1012,6 @@ impl Dispatcher {
                     },
                 );
                 concluded(
-                    Output::Created,
                     self.capsule
                         .ask(FinishCreation {
                             creation_id,
@@ -809,9 +1021,9 @@ impl Dispatcher {
                 )
             }
             Operation::Starting(start) => {
-                let token = match self.reserve(&principal, &start.pane) {
+                let token = match self.reserve(&reach, &start.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Output::Started(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
                 let command = start.command.clone();
                 let external = self.execute(
@@ -829,7 +1041,6 @@ impl Dispatcher {
                     },
                 );
                 concluded(
-                    Output::Started,
                     self.capsule
                         .ask(FinishStart {
                             pane: start.pane,
@@ -842,9 +1053,9 @@ impl Dispatcher {
                 )
             }
             Operation::Prompting(prompt) => {
-                let token = match self.reserve(&principal, &prompt.pane) {
+                let token = match self.reserve(&reach, &prompt.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Output::Prompted(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
                 let text = prompt.text.clone();
                 let external = self.execute(
@@ -858,7 +1069,6 @@ impl Dispatcher {
                     },
                 );
                 concluded(
-                    Output::Prompted,
                     self.capsule
                         .ask(FinishPrompt {
                             pane: prompt.pane,
@@ -870,9 +1080,9 @@ impl Dispatcher {
                 )
             }
             Operation::Pressing(press) => {
-                let token = match self.reserve(&principal, &press.pane) {
+                let token = match self.reserve(&reach, &press.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Output::Pressed(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
                 let keys = press.keys.clone();
                 let external = self.execute(
@@ -886,7 +1096,6 @@ impl Dispatcher {
                     },
                 );
                 concluded(
-                    Output::Pressed,
                     self.capsule
                         .ask(FinishPress {
                             pane: press.pane,
@@ -898,9 +1107,9 @@ impl Dispatcher {
                 )
             }
             Operation::Closing(pane) => {
-                let token = match self.reserve(&principal, &pane) {
+                let token = match self.reserve(&reach, &pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Output::Closed(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
                 let external = self.execute(
                     &configuration,
@@ -910,7 +1119,6 @@ impl Dispatcher {
                     },
                 );
                 concluded(
-                    Output::Closed,
                     self.capsule
                         .ask(FinishClose {
                             pane,
@@ -929,17 +1137,16 @@ impl Dispatcher {
                         .blocking_send(),
                 ) {
                     Ok(captured) => captured,
-                    Err(outcome) => return Output::Listed(outcome),
+                    Err(outcome) => return Ok(outcome),
                 };
-                if !owners.contains(&principal.owner()) {
-                    return Output::Listed(signal_capsule_nexus::Outcome::Listed(Vec::new()));
+                if !owners.iter().any(|owner| reach.holds(owner)) {
+                    return Ok(signal_capsule_nexus::Outcome::Listed(Vec::new()));
                 }
                 let (adoption, external) = self.observed(&configuration, &session, &pending);
                 concluded(
-                    Output::Listed,
                     self.capsule
                         .ask(FinishListing {
-                            principal,
+                            reach,
                             session,
                             captured,
                             pending,
@@ -952,29 +1159,28 @@ impl Dispatcher {
         }
     }
 
-    /// Opens a stream on the session's Publisher, whoever asks: observing is
-    /// open, acting stays the owner's. The stream that makes the Publisher
-    /// starts the session's feed, which lives as long as the Publisher.
+    /// Opens a stream on the session's Publisher, whoever asks and on
+    /// either surface: observing is open. The stream that makes the
+    /// Publisher starts the session's feed, which lives as long as the
+    /// Publisher.
     fn open_subscription(
         &self,
         session: signal_capsule_nexus::Session,
-    ) -> signal_capsule_nexus::Answer {
-        use signal_capsule_nexus::{Answer, Output};
-        match settled(
+    ) -> Result<
+        signal::Stream<signal_capsule_nexus::Panes, signal_capsule_nexus::Known>,
+        signal_capsule_nexus::Outcome,
+    > {
+        let subscription = settled(
             self.capsule
                 .ask(Subscribe {
                     session: session.clone(),
                 })
                 .blocking_send(),
-        ) {
-            Ok(subscription) => {
-                if let Some(ended) = subscription.feed {
-                    self.runtime.spawn(self.clone().feed(session, ended));
-                }
-                Answer::Subscribed(subscription.stream)
-            }
-            Err(outcome) => Answer::Once(Output::SubscribeRefused(outcome)),
+        )?;
+        if let Some(ended) = subscription.feed {
+            self.runtime.spawn(self.clone().feed(session, ended));
         }
+        Ok(subscription.stream)
     }
 
     /// The session's feed: one observation of the session every polling
@@ -1100,13 +1306,13 @@ impl Dispatcher {
 
     fn reserve(
         &self,
-        principal: &shared_translator::Principal,
+        reach: &capsule_nexus_core::Reach,
         pane: &signal_capsule_nexus::Pane,
     ) -> Result<u64, signal_capsule_nexus::Outcome> {
         settled(
             self.capsule
                 .ask(Reserve {
-                    principal: principal.clone(),
+                    reach: reach.clone(),
                     pane: pane.clone(),
                 })
                 .blocking_send(),
@@ -1170,11 +1376,11 @@ fn protect_newer_state(
     )
 }
 
-/// A listing as its caller sees it: only the panes whose record names the
-/// caller as owner.
+/// A listing as its caller sees it: only the panes whose recorded owner is
+/// within the caller's reach.
 fn filter_listing(
     outcome: signal_capsule_nexus::Outcome,
-    owner: &signal_capsule_nexus::Owner,
+    reach: &capsule_nexus_core::Reach,
     owned: &[capsule_nexus_core::generated::memory::OwnedPane],
 ) -> signal_capsule_nexus::Outcome {
     match outcome {
@@ -1182,7 +1388,7 @@ fn filter_listing(
             known.retain(|item| {
                 owned
                     .iter()
-                    .any(|record| record.pane == item.pane && &record.owner == owner)
+                    .any(|record| record.pane == item.pane && reach.holds(&record.owner))
             });
             signal_capsule_nexus::Outcome::Listed(known)
         }
@@ -3521,5 +3727,451 @@ mod tests {
                 Output::Unobserved(reason)
             );
         }
+    }
+
+    /// The meta surface as the daemon's main builds it: a Bootstrap bound in
+    /// a prepared place of its own and a Dispatcher on its configuration
+    /// store, here with a stand-in for herdr.
+    struct MetaFixture {
+        surface: Arc<MetaSurface>,
+        directory: std::path::PathBuf,
+    }
+
+    impl MetaFixture {
+        /// A Nexus that awaits its settings.
+        fn new(name: &str, emitter: Arc<dyn ExternalEmitter>) -> Self {
+            use shared_translator::placement::{Place, PlaceName, Preparable, Runtime, State};
+            let directory =
+                std::env::temp_dir().join(format!("capsule-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&directory);
+            let place = Place {
+                place_name: PlaceName("meta-test".into()),
+                runtime: Runtime(directory.join("run").to_string_lossy().into_owned()),
+                state: State(directory.join("state").to_string_lossy().into_owned()),
+            };
+            place.prepare_for_start().expect("the place is prepared");
+            let bootstrap = Arc::new(
+                Bootstrap::bind(
+                    &place,
+                    capsule_nexus_wire::ValidAdmission {
+                        deadline: Duration::from_millis(500),
+                        frame_capacity: 4096,
+                        retry_delay: Duration::from_millis(5),
+                    },
+                    shared_translator::PeerIdentity {
+                        user_id: shared_translator::UserId(i64::from(
+                            nix::unistd::getuid().as_raw(),
+                        )),
+                        process_id: shared_translator::ProcessId(i64::from(std::process::id())),
+                    },
+                )
+                .expect("the Nexus binds its meta socket"),
+            );
+            let mut dispatcher = Dispatcher::new(
+                bootstrap.paths(),
+                bootstrap.configuration_store(),
+                signal_capsule_nexus::InstanceId("test-instance".into()),
+                test_runtime().handle().clone(),
+            );
+            dispatcher.emitter = emitter;
+            Self {
+                surface: Arc::new(MetaSurface::new(bootstrap, dispatcher)),
+                directory,
+            }
+        }
+
+        /// A ready Nexus whose stand-in herdr makes and lists `pane`.
+        fn ready(pane: &signal_capsule_nexus::Pane) -> Self {
+            let fixture = Self::new(&pane.session.0, herdr_of(pane));
+            fixture.make_ready();
+            fixture
+        }
+
+        /// Sets, on the meta surface, every setting the Nexus awaits, with
+        /// the timings of [`test_configuration`]: the last one makes it
+        /// ready. The text budget is not among them: it bounds nothing yet
+        /// and is not awaited.
+        fn make_ready(&self) {
+            use core_meta_capsule_nexus::{Input, Output};
+            use meta_signal_capsule_nexus::{ByteLimit, PathValue, Readiness, Set, Timeout};
+            let readiness = [
+                Set::HerdrPath(PathValue("/test/herdr".into())),
+                Set::CallTimeout(Timeout(15)),
+                Set::OutputLimit(ByteLimit(4096)),
+                Set::StartTimeout(Timeout(20)),
+                Set::Polling(Timeout(10)),
+                Set::FrameCapacity(ByteLimit(4096)),
+                Set::TransportTimeout(Timeout(30)),
+                Set::SubscriberCapacity(8),
+            ]
+            .map(
+                |set| match self.call(another_login(), Input::Configure(set)) {
+                    Output::Configured(configured) => configured.readiness,
+                    refusal => panic!("a setting is refused: {refusal:?}"),
+                },
+            );
+            assert_eq!(readiness.last(), Some(&Readiness::Ready));
+        }
+
+        /// `pane`, created and started on the ordinary surface by `owner`.
+        fn started_by(
+            &self,
+            owner: shared_translator::Principal,
+            pane: &signal_capsule_nexus::Pane,
+        ) {
+            use signal_capsule_nexus::{Input, Outcome, Output, Start_Data};
+            let dispatcher = &self.surface.dispatcher;
+            assert_eq!(
+                dispatcher
+                    .dispatch_as(
+                        owner.clone(),
+                        Input::Create(workspace_of(pane)),
+                        test_configuration()
+                    )
+                    .answered(),
+                Some(Output::Created(Outcome::Created(pane.clone())))
+            );
+            assert_eq!(
+                dispatcher
+                    .dispatch_as(
+                        owner,
+                        Input::Start(Start_Data {
+                            pane: pane.clone(),
+                            command: probe_command(),
+                            label: signal_capsule_nexus::Label("flow".into()),
+                        }),
+                        test_configuration()
+                    )
+                    .answered(),
+                Some(Output::Started(Outcome::Done))
+            );
+        }
+
+        /// One meta call whose envelope carries the login `user_id`,
+        /// answered once.
+        fn call(
+            &self,
+            user_id: shared_translator::UserId,
+            input: core_meta_capsule_nexus::Input,
+        ) -> core_meta_capsule_nexus::Output {
+            use capsule_nexus_wire::meta_call::{Call_Data, Input, Output};
+            let reply = self.surface.answer(Input::Call(Call_Data {
+                caller: shared_translator::Caller {
+                    user_id,
+                    process_id: shared_translator::ProcessId(i64::from(std::process::id())),
+                },
+                meta_input: capsule_nexus_wire::meta_payload::Input(input),
+            }));
+            match reply {
+                Reply::Once(Output::Answered(output)) => output.0,
+                Reply::Once(other) => panic!("the meta call is answered, got {other:?}"),
+                Reply::Subscribed(_) => panic!("the meta call opened a stream"),
+            }
+        }
+
+        /// A greeted meta connection whose exchange is a Subscribe of
+        /// `session`, served as the meta socket serves it; the client end,
+        /// with the greeting read.
+        fn subscribe(
+            &self,
+            session: signal_capsule_nexus::Session,
+        ) -> std::os::unix::net::UnixStream {
+            use capsule_nexus_wire::meta_call::{Call_Data, Input, Output};
+            use nexus_querying::{Patience, Querying, QueryingConnection};
+            use nexus_serving::MetaServing;
+            let (server, client) = std::os::unix::net::UnixStream::pair().expect("pair");
+            let caller = capsule_nexus_wire::frame::peer_caller(&client).expect("caller");
+            test_runtime().spawn(MetaConnection::serve(
+                server,
+                Arc::clone(&self.surface),
+                self.surface.bootstrap.admission(),
+            ));
+            let mut querying = QueryingConnection::<Input, Output>::greeted(
+                client.try_clone().expect("clone"),
+                Patience::Progress(Duration::from_millis(500)),
+                signal::FrameCapacity::from(4096),
+            )
+            .expect("greeted");
+            querying
+                .open(Input::Call(Call_Data {
+                    caller,
+                    meta_input: capsule_nexus_wire::meta_payload::Input(
+                        core_meta_capsule_nexus::Input::Subscribe(session),
+                    ),
+                }))
+                .expect("subscribe");
+            client
+        }
+    }
+
+    impl Drop for MetaFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    /// A stand-in herdr that makes and lists `pane`.
+    fn herdr_of(pane: &signal_capsule_nexus::Pane) -> Arc<SubscriptionEmitter> {
+        Arc::new(SubscriptionEmitter {
+            pane: pane.clone(),
+            listings: std::sync::Mutex::new(std::collections::VecDeque::new()),
+            list_count: std::sync::atomic::AtomicUsize::new(0),
+            list_start_timeouts: std::sync::Mutex::new(Vec::new()),
+            close_outcome: std::sync::Mutex::new(None),
+        })
+    }
+
+    fn workspace_of(pane: &signal_capsule_nexus::Pane) -> signal_capsule_nexus::Workspace {
+        signal_capsule_nexus::Workspace {
+            session: pane.session.clone(),
+            root: signal_capsule_nexus::Root("/tmp".into()),
+            variable_vector: Vec::new(),
+        }
+    }
+
+    fn probe_command() -> signal_capsule_nexus::Command {
+        signal_capsule_nexus::Command {
+            agent_name: signal_capsule_nexus::AgentName("probe".into()),
+            agent_kind: signal_capsule_nexus::AgentKind::Codex,
+            executable: signal_capsule_nexus::Executable::Explicit(signal_capsule_nexus::Program(
+                "/bin/true".into(),
+            )),
+            string_vector: Vec::new(),
+        }
+    }
+
+    fn prompt_of(pane: &signal_capsule_nexus::Pane) -> signal_capsule_nexus::Prompt_Data {
+        signal_capsule_nexus::Prompt_Data {
+            pane: pane.clone(),
+            text: signal_capsule_nexus::Text("hello".into()),
+        }
+    }
+
+    /// A login that is not this process's: it owns nothing this process's
+    /// login made.
+    fn another_login() -> shared_translator::UserId {
+        shared_translator::UserId(i64::from(nix::unistd::getuid().as_raw()) + 1)
+    }
+
+    /// The next frame of a meta subscription.
+    fn read_meta_frame(stream: &mut std::os::unix::net::UnixStream) -> Frame {
+        use capsule_nexus_wire::meta_call::Output;
+        use signal::{FrameReading, Restorable, Signal};
+        let body = stream
+            .read_frame(signal::FrameCapacity::from(4096))
+            .expect("subscription frame");
+        match Signal::<signal::Delivery<Output>>::from(Vec::from(body))
+            .restore()
+            .expect("typed delivery")
+        {
+            signal::Delivery::Answer(Output::Answered(output)) => match output.0 {
+                core_meta_capsule_nexus::Output::Subscribed(frame) => frame,
+                other => panic!("a meta subscription answers with its frames, got {other:?}"),
+            },
+            other => panic!("a meta subscription answers on its exchange, got {other:?}"),
+        }
+    }
+
+    /// Before the Nexus is ready there is no herdr to call: every pane input
+    /// of the meta surface is answered Unobserved.Unsubmitted and nothing is
+    /// emitted. The last setting makes it ready, and the same calls are
+    /// attempted.
+    #[test]
+    fn a_meta_pane_call_before_the_nexus_is_ready_is_unobserved_and_unsubmitted() {
+        use core_meta_capsule_nexus::{Input, Output, Press_Data, Prompt_Data, Start_Data};
+        use signal_capsule_nexus::Outcome;
+        let pane = pane_for("unready", "pane");
+        let emitter = Arc::new(CountingEmitter(std::sync::atomic::AtomicUsize::new(0)));
+        let fixture = MetaFixture::new("unready", emitter.clone());
+        let root = another_login();
+        for input in [
+            Input::Create(workspace_of(&pane)),
+            Input::Start(Start_Data {
+                pane: pane.clone(),
+                command: probe_command(),
+                label: signal_capsule_nexus::Label("flow".into()),
+            }),
+            Input::Prompt(Prompt_Data {
+                pane: pane.clone(),
+                text: signal_capsule_nexus::Text("hello".into()),
+            }),
+            Input::Press(Press_Data {
+                pane: pane.clone(),
+                keys: signal_capsule_nexus::Keys(vec!["Enter".into()]),
+            }),
+            Input::Close(pane.clone()),
+            Input::List(pane.session.clone()),
+            Input::Subscribe(pane.session.clone()),
+        ] {
+            assert_eq!(
+                fixture.call(root, input.clone()),
+                Output::Unobserved(Unobserved::Unsubmitted),
+                "{input:?}"
+            );
+        }
+        assert_eq!(
+            emitter.0.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "an unsubmitted call emits nothing"
+        );
+        fixture.make_ready();
+        assert_eq!(
+            fixture.call(root, Input::Close(pane.clone())),
+            Output::Closed(Outcome::Unknown(pane.clone()))
+        );
+        assert_eq!(
+            fixture.call(root, Input::List(pane.session.clone())),
+            Output::Listed(Outcome::Listed(Vec::new()))
+        );
+    }
+
+    /// The meta surface acts on any pane: a pane another owner made is
+    /// unknown to this login on the ordinary surface, and the root prompts,
+    /// presses, starts, lists and closes it, no owner compared.
+    #[test]
+    fn the_root_acts_on_a_pane_whoever_owns_it() {
+        use core_meta_capsule_nexus::{Input, Output, Press_Data, Prompt_Data, Start_Data};
+        use signal_capsule_nexus::Outcome;
+        let pane = pane_for("root", "pane");
+        let fixture = MetaFixture::ready(&pane);
+        fixture.started_by(
+            shared_translator::Principal::Peer(shared_translator::PeerId("owner".into())),
+            &pane,
+        );
+        assert_eq!(
+            fixture
+                .surface
+                .dispatcher
+                .dispatch_as(
+                    login(),
+                    signal_capsule_nexus::Input::Prompt(prompt_of(&pane)),
+                    test_configuration(),
+                )
+                .answered(),
+            Some(signal_capsule_nexus::Output::Prompted(Outcome::Unknown(
+                pane.clone()
+            ))),
+            "the ordinary surface acts only on the panes its caller owns"
+        );
+        let root = another_login();
+        assert_eq!(
+            fixture.call(
+                root,
+                Input::Prompt(Prompt_Data {
+                    pane: pane.clone(),
+                    text: signal_capsule_nexus::Text("hello".into()),
+                })
+            ),
+            Output::Prompted(Outcome::Done)
+        );
+        assert_eq!(
+            fixture.call(
+                root,
+                Input::Press(Press_Data {
+                    pane: pane.clone(),
+                    keys: signal_capsule_nexus::Keys(vec!["Enter".into()]),
+                })
+            ),
+            Output::Pressed(Outcome::Done)
+        );
+        assert_eq!(
+            fixture.call(
+                root,
+                Input::Start(Start_Data {
+                    pane: pane.clone(),
+                    command: probe_command(),
+                    label: signal_capsule_nexus::Label("flow".into()),
+                })
+            ),
+            Output::Started(Outcome::Done)
+        );
+        let Output::Listed(Outcome::Listed(listed)) =
+            fixture.call(root, Input::List(pane.session.clone()))
+        else {
+            panic!("the root's List is answered with a listing");
+        };
+        assert_eq!(
+            listed.iter().map(|known| &known.pane).collect::<Vec<_>>(),
+            [&pane],
+            "the root lists a pane another owns"
+        );
+        assert_eq!(
+            fixture.call(root, Input::Close(pane.clone())),
+            Output::Closed(Outcome::Done)
+        );
+        let unrecorded = pane_for("root", "none");
+        assert_eq!(
+            fixture.call(root, Input::Close(unrecorded.clone())),
+            Output::Closed(Outcome::Unknown(unrecorded)),
+            "a pane the Capsule holds no record of is unknown to the root too"
+        );
+    }
+
+    /// A pane the root creates is recorded under the login its envelope
+    /// carries: on the ordinary surface that login owns it, and no other
+    /// does.
+    #[test]
+    fn a_meta_create_records_the_pane_under_the_envelope_callers_login() {
+        use core_meta_capsule_nexus::{Input, Output};
+        use signal_capsule_nexus::Outcome;
+        let pane = pane_for("create", "pane");
+        let fixture = MetaFixture::ready(&pane);
+        let creator = another_login();
+        assert_eq!(
+            fixture.call(creator, Input::Create(workspace_of(&pane))),
+            Output::Created(Outcome::Created(pane.clone()))
+        );
+        let dispatcher = &fixture.surface.dispatcher;
+        assert_eq!(
+            dispatcher
+                .dispatch_as(
+                    login(),
+                    signal_capsule_nexus::Input::Prompt(prompt_of(&pane)),
+                    test_configuration()
+                )
+                .answered(),
+            Some(signal_capsule_nexus::Output::Prompted(Outcome::Unknown(
+                pane.clone()
+            ))),
+            "another login does not own it"
+        );
+        assert_eq!(
+            dispatcher
+                .dispatch_as(
+                    shared_translator::Principal::Login(creator),
+                    signal_capsule_nexus::Input::Prompt(prompt_of(&pane)),
+                    test_configuration()
+                )
+                .answered(),
+            Some(signal_capsule_nexus::Output::Prompted(Outcome::Done)),
+            "the login the envelope carried owns it"
+        );
+    }
+
+    /// A meta Subscribe opens the session's stream and follows it: a change
+    /// the root makes reaches it.
+    #[test]
+    fn a_meta_subscribe_opens_the_sessions_stream_and_follows_it() {
+        use core_meta_capsule_nexus::{Input, Output};
+        use signal_capsule_nexus::{Outcome, State};
+        let pane = pane_for("stream", "pane");
+        let fixture = MetaFixture::ready(&pane);
+        fixture.started_by(
+            shared_translator::Principal::Peer(shared_translator::PeerId("owner".into())),
+            &pane,
+        );
+        let mut client = fixture.subscribe(pane.session.clone());
+        client
+            .set_read_timeout(Some(Duration::from_millis(250)))
+            .expect("timeout");
+        assert_eq!(
+            read_meta_frame(&mut client),
+            opened(vec![known(&pane, Some("flow"), State::Busy)])
+        );
+        assert_eq!(
+            fixture.call(another_login(), Input::Close(pane.clone())),
+            Output::Closed(Outcome::Done)
+        );
+        assert_eq!(read_meta_frame(&mut client), changed(&pane, State::Dead));
     }
 }

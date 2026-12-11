@@ -55,6 +55,27 @@ impl Owning for translator::Principal {
     }
 }
 
+/// Whose panes a call reaches. The ordinary surface acts only on the panes
+/// its caller owns; the meta surface, the root of the Nexus, acts on any
+/// pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// The panes this owner owns.
+    Owned(Owner),
+    /// Every pane, whoever owns it.
+    Every,
+}
+
+impl Reach {
+    /// Whether a pane `owner` owns is within reach.
+    pub fn holds(&self, owner: &Owner) -> bool {
+        match self {
+            Self::Owned(own) => own == owner,
+            Self::Every => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExternalResult<T> {
     Succeeded(T),
@@ -598,13 +619,13 @@ impl<M: Memory> Core<M> {
         }
     }
 
-    /// Checks ownership before an external effect: the pane is the owner's,
-    /// as its record says, and a pane another owns is unknown to this one.
-    /// Callers keep their own reservation beside this Core while the effect
-    /// is in flight.
-    pub fn preflight_owned(&self, pane: &Pane, owner: &Owner) -> Result<(), Outcome> {
+    /// Checks a pane before an external effect: it has a record, and its
+    /// owner, as the record says, is within the caller's reach. A pane
+    /// another owns is unknown to an owner. Callers keep their own
+    /// reservation beside this Core while the effect is in flight.
+    pub fn preflight(&self, pane: &Pane, reach: &Reach) -> Result<(), Outcome> {
         match self.require_owned(pane)? {
-            owned if &owned.owner == owner => Ok(()),
+            owned if reach.holds(&owned.owner) => Ok(()),
             _ => Err(Outcome::Unknown(pane.clone())),
         }
     }
@@ -902,11 +923,32 @@ mod tests {
         );
         let owned = core.memory().owned(&pane()).expect("read").expect("owned");
         assert_eq!(owned.owner, owner());
-        assert_eq!(core.preflight_owned(&pane(), &owner()), Ok(()));
+        assert_eq!(core.preflight(&pane(), &Reach::Owned(owner())), Ok(()));
         let peer = translator::Principal::Peer(translator::PeerId("flow".into())).owner();
         assert_eq!(
-            core.preflight_owned(&pane(), &peer),
+            core.preflight(&pane(), &Reach::Owned(peer)),
             Err(Outcome::Unknown(pane()))
+        );
+    }
+
+    /// The meta surface reaches every pane that has a record, whoever owns
+    /// it, and no pane that has none.
+    #[test]
+    fn every_recorded_pane_is_within_the_reach_of_the_root() {
+        let mut core = Core::new(InMemory::default());
+        core.prepare_creation(pending()).expect("pending creation");
+        assert_eq!(
+            core.create(creation_id(), ExternalResult::Succeeded(pane())),
+            Ok(Outcome::Created(pane()))
+        );
+        assert_eq!(core.preflight(&pane(), &Reach::Every), Ok(()));
+        let unrecorded = Pane {
+            pane_id: PaneId("w:none".into()),
+            ..pane()
+        };
+        assert_eq!(
+            core.preflight(&unrecorded, &Reach::Every),
+            Err(Outcome::Unknown(unrecorded.clone()))
         );
     }
 

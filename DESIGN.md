@@ -76,15 +76,39 @@ Nexus is ready; the public Nexus listener opens when the required fields
 are set. Each emission carries its execution settings across the socket;
 no configuration lock is held during the external call.
 
+## The meta surface is the root
+
+The meta contract carries, beside Configure, the seven pane inputs of the
+ordinary contract, with its payloads and its outcomes. A meta pane input
+runs the attempt an ordinary one runs, with a wider reach: an owner reaches
+the panes recorded under it, the root every recorded pane. A meta Start,
+Prompt, Press or Close acts on a pane whoever owns it, and a meta List
+answers with every owner’s panes of the session; a pane with no record is
+Unknown on both surfaces. A meta Create records the pane under the login the
+call’s envelope carries, and that login owns it on the ordinary surface. A
+meta Subscribe opens the session’s stream, as an ordinary one does.
+
+Readiness is one, for both surfaces: the eight settings the Nexus needs to
+carry out a call. Until they are set there is no Herdr to call: a meta pane
+input is answered `Unobserved.Unsubmitted` and nothing is emitted, as the
+ordinary listener is not yet open. Configure is answered throughout. The
+text budget is kept and answered but bounds nothing yet, so it is not
+awaited.
+
+The login of a meta call is the one its envelope carries. nexus-serving
+binds no kernel credential to a meta call and the Capsule builds nothing in
+its place: who reaches the meta socket is the host’s to settle.
+
 ## The Nexus sockets speak exchanges
 
 Both Nexus sockets speak one exchange per connection. The querying side
-greets with the digest of the call contract and sends the Call with its
-Caller. A one-shot query ends after its answer; a subscription receives its
+greets with the digest of the call file and the payload contract it
+carries, the ordinary contract on the public socket and the core-meta
+contract on the meta socket, and sends the Call with its Caller. A one-shot query ends after its answer; a subscription receives its
 stream on that connection. The session stream needs no owner: it opens for
-an unbound observer and continues when peer bindings change. A direct
-signal peer needs a binding only for a pane operation or owner-filtered
-List; without it the answer is UnboundPeer.
+an unbound observer and continues when peer bindings change. On the
+ordinary socket a direct signal peer needs a binding only for a pane
+operation or owner-filtered List; without it the answer is UnboundPeer.
 
 The Capsule's state is owned by one Kameo actor on the daemon's tokio runtime:
 Memory, each pane's owner in its record, reservations and revisions, and for

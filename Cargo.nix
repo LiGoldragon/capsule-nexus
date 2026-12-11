@@ -257,7 +257,7 @@ rec {
       };
       "capsule-nexus-core" = rec {
         crateName = "capsule-nexus-core";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core; };
         libName = "capsule_nexus_core";
@@ -329,7 +329,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         crateBin = [
           {
@@ -441,7 +441,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         crateBin = [
           {
@@ -547,7 +547,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -616,6 +616,13 @@ rec {
             usesDefaultFeatures = false;
           }
         ];
+        devDependencies = [
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
+          }
+        ];
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "signal-capsule-nexus/datom" "core-meta-capsule-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" ];
         };
@@ -647,7 +654,7 @@ rec {
       };
       "core-meta-capsule-nexus" = rec {
         crateName = "core-meta-capsule-nexus";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core-meta; };
         libName = "core_meta_capsule_nexus";
@@ -660,6 +667,11 @@ rec {
           {
             name = "meta-signal-capsule-nexus";
             packageId = "meta-signal-capsule-nexus";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
             usesDefaultFeatures = false;
           }
           {
@@ -678,9 +690,14 @@ rec {
             packageId = "signal";
             usesDefaultFeatures = false;
           }
+          {
+            name = "signal-capsule-nexus";
+            packageId = "signal-capsule-nexus";
+            usesDefaultFeatures = false;
+          }
         ];
         features = {
-          "datom" = [ "meta-signal-capsule-nexus/datom" "dep:datom-codec" "dep:protos" ];
+          "datom" = [ "meta-signal-capsule-nexus/datom" "signal-capsule-nexus/datom" "nexus/datom" "signal/datom" "dep:datom-codec" "dep:protos" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
@@ -771,7 +788,7 @@ rec {
       };
       "emission-capsule-nexus" = rec {
         crateName = "emission-capsule-nexus";
-        version = "0.12.5";
+        version = "0.12.6";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/emission; };
         libName = "emission_capsule_nexus";
@@ -1480,13 +1497,13 @@ rec {
       };
       "meta-signal-capsule-nexus" = rec {
         crateName = "meta-signal-capsule-nexus";
-        version = "2.0.3";
+        version = "3.0.0";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-capsule-nexus";
-          rev = "24c08f97cadeffaf8ebd5ae6bf4c5d252301082c";
-          sha256 = "0sddb20s7xdqvyfdr2x6mv4ki5xmmf19ynx3srmmninhb7gh1g7y";
+          rev = "f5f733e2ab83725266744730b47beb307729fc87";
+          sha256 = "1irgcjd1nqy8fpby5vk76z033pwiz15k09haks69h7dzrk2h21sg";
         };
         libName = "meta_signal_capsule_nexus";
         dependencies = [
@@ -1494,6 +1511,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "protos";
@@ -1512,6 +1534,11 @@ rec {
             usesDefaultFeatures = false;
           }
           {
+            name = "signal-capsule-nexus";
+            packageId = "signal-capsule-nexus";
+            usesDefaultFeatures = false;
+          }
+          {
             name = "translator";
             packageId = "translator";
             usesDefaultFeatures = false;
@@ -1519,7 +1546,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "translator/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "translator/datom" "signal/datom" "signal-capsule-nexus/datom" "nexus/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" ];
       };

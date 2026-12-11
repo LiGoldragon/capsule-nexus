@@ -1,5 +1,54 @@
 # Upgrades
 
+## 0.12.6 — pane operations on the meta surface
+
+The meta surface, the root of the Nexus, carries the seven pane inputs
+beside Configure, on meta contract 3.0.0: Create, Start, Prompt, Press,
+Close, List and Subscribe, each with the ordinary contract’s payload and
+answered with its outcome. A meta pane input acts on any recorded pane: the
+pane’s owner is not compared, and a meta List answers with every owner’s
+panes of the session. A meta Create records the pane under the login the
+call’s envelope carries; that login owns it on the ordinary surface. A meta
+Subscribe opens the session’s stream.
+
+**Readiness is one, for both surfaces.** It waits on the settings the Nexus
+needs to carry out a call, eight: HerdrPath, CallTimeout, OutputLimit,
+StartTimeout, Polling, FrameCapacity, TransportTimeout and
+SubscriberCapacity. Until they are set a meta pane input is answered
+`Unobserved.Unsubmitted` and no Herdr call is made, as the ordinary listener
+is not yet open; Configure is answered throughout. TextBudget is kept and
+answered but bounds nothing until the live-budget decision (xw0p), so it is
+not awaited: it joins readiness when that decision makes it live.
+
+**Both greetings changed.** Each socket now greets with the digest of its
+call file and the payload contract it carries: the public call file with the
+ordinary contract, the meta call file with the core-meta contract. Until
+0.12.5 the digest was of the call file alone, so a changed payload contract
+greeted as its predecessor. The meta greeting differs from 0.12.5’s, as its
+contract does; the ordinary greeting differs too, by the same rule, though
+its contract did not change. A 0.12.5 client and this release do not greet
+alike on either socket.
+
+The ordinary surface’s rules are unchanged: it acts only on the panes its
+caller owns, on contract 5.0.1. Stored records keep their layout. In the core,
+`preflight_owned(pane, owner)` is now `preflight(pane, reach)`, and a
+`Reach` is one owner’s panes or every pane. In the daemon the meta socket is
+served with a `MetaSurface`, made of the Bootstrap and the Dispatcher;
+`MetaAnswering` is its, no longer the Bootstrap’s.
+
+To upgrade: all six members move from 0.12.5; the Matrix format is
+unchanged. Rebuild the daemon, the translator and the clients together; the
+meta contract and both greetings changed. `capsule-meta` takes the pane inputs as it takes
+Configure, a datom alone: `capsule-meta 'List.main'`.
+
+**Host boundary:** the login of a meta call is the one its envelope
+carries. nexus-serving binds no kernel credential to a meta call, and
+nothing is built for it here: every process that reaches the meta socket is
+the root of this Nexus. Who reaches it is the host’s to settle; the note in
+meta-signal-capsule-nexus 3.0.0 names what the place and the socket’s
+permissions do and do not establish. The Capsule deployment hold still in
+force is the live text-budget decision (xw0p).
+
 ## 0.12.5 — the default gate checks Rust formatting
 
 `checks.fmt` runs `cargo fmt --all --check` with the workspace’s pinned

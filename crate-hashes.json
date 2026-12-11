@@ -2,7 +2,7 @@
   "git+https://github.com/LiGoldragon/datom-codec?rev=740e59ca7f30ab6faa675537d896fb9a38f46d1c#0.40.0": "1xp81lq04127p3a145b72g7k43c6j90rwykcnjd7hqn5xypscfga",
   "git+https://github.com/LiGoldragon/datom-codec?rev=740e59ca7f30ab6faa675537d896fb9a38f46d1c#datom-codec-derive@0.35.0": "1xp81lq04127p3a145b72g7k43c6j90rwykcnjd7hqn5xypscfga",
   "git+https://github.com/LiGoldragon/ethos-zero?rev=e6081fccf52a60b8facd8f66b79f733f5e093689#36.0.0": "1y2d0jm5gmblnh9k1r2bpbz2fkjimd47vyk781npwv2gzrd9yd60",
-  "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=24c08f97cadeffaf8ebd5ae6bf4c5d252301082c#2.0.3": "0sddb20s7xdqvyfdr2x6mv4ki5xmmf19ynx3srmmninhb7gh1g7y",
+  "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=f5f733e2ab83725266744730b47beb307729fc87#3.0.0": "1irgcjd1nqy8fpby5vk76z033pwiz15k09haks69h7dzrk2h21sg",
   "git+https://github.com/LiGoldragon/nexus?rev=2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4#0.15.0": "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35",
   "git+https://github.com/LiGoldragon/nexus?rev=2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4#nexus-exchange@0.9.0": "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35",
   "git+https://github.com/LiGoldragon/nexus?rev=2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4#nexus-querying@0.9.0": "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35",

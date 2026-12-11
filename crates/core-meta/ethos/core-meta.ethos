@@ -1,7 +1,24 @@
 Signal
 [ :meta_signal_capsule_nexus:[ Set Keeper Readiness ConfigurationRefusal ] ; transparent public contract
-]
-[ Configure.Set ]                                      ; inputs: one Nexus-owned field
+  :signal_capsule_nexus:[ Workspace Pane Command Label Text Keys Session Outcome Panes Known ]
+  :nexus:[ Unobserved ] ]
+[ Configure.Set                                        ; inputs: one Nexus-owned field
+  Create.Workspace                                     ; the pane inputs, on any pane
+  Start.{ Pane Command Label }
+  Prompt.{ Pane Text }
+  Press.{ Pane Keys }
+  Close.Pane
+  List.Session
+  Subscribe.Session ]
 [ Configured.{ Set Keeper Readiness }                  ; outputs: applied field, keeper and target readiness
-  ConfigureRefused.ConfigurationRefusal ]
+  Created.Outcome
+  Started.Outcome
+  Prompted.Outcome
+  Pressed.Outcome
+  Closed.Outcome
+  Listed.Outcome
+  Subscribed.Stream<Panes Known>
+  ConfigureRefused.ConfigurationRefusal
+  SubscribeRefused.Outcome
+  Unobserved ]
 []

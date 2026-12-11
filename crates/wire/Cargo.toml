@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "0.12.5"
+version = "0.12.6"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -30,6 +30,9 @@ nexus-exchange.workspace = true
 # The shared feature set requires these dependency edges in the Cargo graph.
 tokio = { version = "1.53", default-features = false, features = ["macros", "io-util", "net", "signal", "time", "tracing"] }
 mio = { version = "1.2", features = ["log"] }
+
+[dev-dependencies]
+nexus.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

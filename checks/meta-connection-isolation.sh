@@ -42,6 +42,10 @@ PY
 "$package/bin/capsule-meta" 'Configure.Polling.25' \
   | grep -q Configured
 
+# A pane call that reaches the meta surface before the Nexus is ready is
+# answered, unobserved and never submitted.
+"$package/bin/capsule-meta" 'List.smoke' | grep -q 'Unobserved.Unsubmitted'
+
 # The text front likewise bounds malformed and partially-progressed frames to
 # their own connections.  The partial body exceeds the deployment progress bound.
 python3 - "$directory/capsule-meta-translator.sock" <<'PY'
@@ -71,6 +75,9 @@ PY
 "$package/bin/capsule-meta" 'Configure.TextBudget.{ 1048576 64 }' | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.SubscriberCapacity.64' | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.TransportTimeout.1000' | grep -q Ready
+
+# Once the Nexus is ready the meta surface carries the same pane call out.
+"$package/bin/capsule-meta" 'List.smoke' | grep -q 'Listed.Listed'
 
 # The ordinary path on this same pair still accepts and answers a typed call.
 "$package/bin/capsule" 'List.smoke' >"$base/ordinary.out"
