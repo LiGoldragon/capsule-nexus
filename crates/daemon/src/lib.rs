@@ -9,7 +9,7 @@ use observation::ReadingHerdr;
 use capsule_nexus_wire::CapsuleNexus;
 use meta_signal_capsule_nexus::{BootstrapRefusal, Message, SocketPath};
 use nexus_serving::{
-    Closable, Closing, EmissionLane, Emitting, Unobserved, Listeners, Listening,
+    EmissionLane, Emitting, Unobserved, Listeners, Listening,
     MetaAnswering, PeerAdmitting, PublicServing, Reply, SubscriptionClosing, TransportBounded,
 };
 use std::sync::{Arc, RwLock};
@@ -148,13 +148,11 @@ impl PeerAdmitting for ConfigurationStore {
     }
 }
 
-/// Who an exchange acts for. An unbound connection still receives a typed
-/// answer; it gains no principal or subscription.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PublicGrant {
-    Login(shared_translator::UserId),
-    Peer { peer_id: shared_translator::PeerId, generation: u64 },
-    Unbound,
+/// Observation belongs to the session; a pane operation needs an owner.
+pub enum ResolvedCall {
+    Observe(signal_capsule_nexus::Session),
+    Owned(shared_translator::Principal, capsule_nexus_core::generated::operation::Operation),
+    UnboundPeer,
 }
 
 /// The public socket's bodies: every exchange is a Call carrying its Caller,
@@ -170,65 +168,60 @@ impl PublicServing for Dispatcher {
     type Change = signal_capsule_nexus::Known;
     type Configuration = ReadyCoreConfiguration;
     type Authority = PublicAuthority;
-    type Grant = PublicGrant;
-    type Input = signal_capsule_nexus::Input;
+    type Grant = ();
+    type Input = ResolvedCall;
 
     fn configuration(&self) -> Option<Arc<ReadyCoreConfiguration>> {
         self.configuration.snapshot()
     }
 
-    /// A configured peer's binding is checked again for every exchange, and
-    /// a Caller that is not the connection's own peer ends the connection
-    /// unanswered.
     fn admitted(
         &self,
         authority: &PublicAuthority,
         caller: &shared_translator::Caller,
         query: Self::Query,
-    ) -> Option<(PublicGrant, signal_capsule_nexus::Input)> {
+    ) -> Option<(Self::Grant, ResolvedCall)> {
         let capsule_nexus_wire::public_call::Input::Call(call) = query;
-        let grant = match authority {
-            PublicAuthority::Unbound => PublicGrant::Unbound,
-            PublicAuthority::Translator => PublicGrant::Login(call.caller.user_id),
-            PublicAuthority::Peer { peer_id, generation } => {
-                if !self.peer_grant_is_current(caller, peer_id, *generation) {
-                    PublicGrant::Unbound
-                } else if &call.caller != caller {
-                    return None;
-                } else {
-                    PublicGrant::Peer { peer_id: peer_id.clone(), generation: *generation }
-                }
-            }
+        let attempt = match operation(call.public_input.0) {
+            Ok(attempt) => attempt,
+            Err(session) => return Some(((), ResolvedCall::Observe(session))),
         };
-        Some((grant, call.public_input.0))
+        let principal = match authority {
+            PublicAuthority::Translator => shared_translator::Principal::Login(call.caller.user_id),
+            PublicAuthority::Peer { peer_id, generation }
+                if self.peer_grant_is_current(caller, peer_id, *generation) => {
+                    if &call.caller != caller {
+                        return None;
+                    }
+                    shared_translator::Principal::Peer(peer_id.clone())
+                }
+            PublicAuthority::Unbound | PublicAuthority::Peer { .. } =>
+                return Some(((), ResolvedCall::UnboundPeer)),
+        };
+        Some(((), ResolvedCall::Owned(principal, attempt)))
     }
 
     fn answer(
         &self,
-        grant: PublicGrant,
-        input: signal_capsule_nexus::Input,
+        (): (),
+        call: ResolvedCall,
         configuration: Arc<ReadyCoreConfiguration>,
-    ) -> Reply<signal_capsule_nexus::Output, signal_capsule_nexus::Panes, signal_capsule_nexus::Known>
-    {
-        let principal = match grant {
-            PublicGrant::Unbound => return Reply::Once(signal_capsule_nexus::Output::UnboundPeer),
-            PublicGrant::Login(uid) => shared_translator::Principal::Login(uid),
-            PublicGrant::Peer { peer_id, .. } => shared_translator::Principal::Peer(peer_id),
+    ) -> Reply<signal_capsule_nexus::Output, signal_capsule_nexus::Panes, signal_capsule_nexus::Known> {
+        use signal_capsule_nexus::Answer;
+        let answer = match call {
+            ResolvedCall::Observe(session) => self.open_subscription(session),
+            ResolvedCall::Owned(principal, attempt) => Answer::Once(self.attempt(principal, attempt, configuration)),
+            ResolvedCall::UnboundPeer => Answer::Once(signal_capsule_nexus::Output::UnboundPeer),
         };
-        match self.dispatch_as(principal, input, configuration) {
-            signal_capsule_nexus::Answer::Once(response) => Reply::Once(response),
-            signal_capsule_nexus::Answer::Subscribed(stream) => Reply::Subscribed(stream),
+        match answer {
+            Answer::Once(response) => Reply::Once(response),
+            Answer::Subscribed(stream) => Reply::Subscribed(stream),
         }
     }
 
-    /// A configured peer's subscription is withdrawn with its binding.
-    fn carried(&self, grant: &PublicGrant, closing: &Arc<SubscriptionClosing>) -> bool {
-        match grant {
-            PublicGrant::Login(_) => true,
-            PublicGrant::Peer { peer_id, generation } =>
-                self.configuration.register_peer_subscriber(peer_id, *generation, closing),
-            PublicGrant::Unbound => false,
-        }
+    /// No ownership binding governs a session's observation stream.
+    fn carried(&self, _: &(), _: &Arc<SubscriptionClosing>) -> bool {
+        true
     }
 
     fn answered(output: signal_capsule_nexus::Output) -> capsule_nexus_wire::public_call::Output {
@@ -708,16 +701,24 @@ impl Dispatcher {
         query: signal_capsule_nexus::Input,
         configuration: Arc<ReadyCoreConfiguration>,
     ) -> signal_capsule_nexus::Answer {
+        match operation(query) {
+            Ok(attempt) => signal_capsule_nexus::Answer::Once(self.attempt(principal, attempt, configuration)),
+            Err(session) => self.open_subscription(session),
+        }
+    }
+
+    fn attempt(
+        &self,
+        principal: shared_translator::Principal,
+        attempt: capsule_nexus_core::generated::operation::Operation,
+        configuration: Arc<ReadyCoreConfiguration>,
+    ) -> signal_capsule_nexus::Output {
         use emission_capsule_nexus::{
             AgentPrompt_Data, AgentStart_Data, Herdr, Keys_Data, Verb, WorkspaceCreate_Data,
         };
         use capsule_nexus_core::generated::operation::Operation;
-        use signal_capsule_nexus::{Answer, Output};
-        let attempt = match operation(query) {
-            Ok(attempt) => attempt,
-            Err(session) => return self.open_subscription(session),
-        };
-        let response = match attempt {
+        use signal_capsule_nexus::Output;
+        match attempt {
             Operation::Creating(workspace) => {
                 let creation_id = match settled(
                     self.capsule
@@ -728,7 +729,7 @@ impl Dispatcher {
                         .blocking_send(),
                 ) {
                     Ok(creation_id) => creation_id,
-                    Err(outcome) => return Answer::Once(Output::Created(outcome)),
+                    Err(outcome) => return Output::Created(outcome),
                 };
                 let external = self.execute(
                     &configuration,
@@ -753,7 +754,7 @@ impl Dispatcher {
             Operation::Starting(start) => {
                 let token = match self.reserve(&principal, &start.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Answer::Once(Output::Started(outcome)),
+                    Err(outcome) => return Output::Started(outcome),
                 };
                 let command = start.command.clone();
                 let external = self.execute(
@@ -785,7 +786,7 @@ impl Dispatcher {
             Operation::Prompting(prompt) => {
                 let token = match self.reserve(&principal, &prompt.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Answer::Once(Output::Prompted(outcome)),
+                    Err(outcome) => return Output::Prompted(outcome),
                 };
                 let text = prompt.text.clone();
                 let external = self.execute(
@@ -812,7 +813,7 @@ impl Dispatcher {
             Operation::Pressing(press) => {
                 let token = match self.reserve(&principal, &press.pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Answer::Once(Output::Pressed(outcome)),
+                    Err(outcome) => return Output::Pressed(outcome),
                 };
                 let keys = press.keys.clone();
                 let external = self.execute(
@@ -839,7 +840,7 @@ impl Dispatcher {
             Operation::Closing(pane) => {
                 let token = match self.reserve(&principal, &pane) {
                     Ok(token) => token,
-                    Err(outcome) => return Answer::Once(Output::Closed(outcome)),
+                    Err(outcome) => return Output::Closed(outcome),
                 };
                 let external = self.execute(
                     &configuration,
@@ -862,10 +863,10 @@ impl Dispatcher {
                 let (captured, pending, owners) =
                     match settled(self.capsule.ask(CaptureListing { session: session.clone() }).blocking_send()) {
                         Ok(captured) => captured,
-                        Err(outcome) => return Answer::Once(Output::Listed(outcome)),
+                        Err(outcome) => return Output::Listed(outcome),
                     };
                 if !owners.contains(&principal.owner()) {
-                    return Answer::Once(Output::Listed(signal_capsule_nexus::Outcome::Listed(Vec::new())));
+                    return Output::Listed(signal_capsule_nexus::Outcome::Listed(Vec::new()));
                 }
                 let (adoption, external) = self.observed(&configuration, &session, &pending);
                 concluded(Output::Listed,
@@ -881,8 +882,7 @@ impl Dispatcher {
                         .blocking_send(),
                 )
             }
-        };
-        Answer::Once(response)
+        }
     }
 
     /// Opens a stream on the session's Publisher, whoever asks: observing is
@@ -1232,7 +1232,6 @@ pub struct ConfigurationStore {
     configuration_transaction: std::sync::Mutex<()>,
     partial: RwLock<PartialConfiguration>,
     current: RwLock<Option<Arc<ReadyCoreConfiguration>>>,
-    peer_subscriptions: std::sync::Mutex<std::collections::HashMap<shared_translator::PeerId, Vec<std::sync::Weak<SubscriptionClosing>>>>,
     peers: std::sync::Mutex<std::collections::HashMap<shared_translator::PeerId, BoundPeer>>,
     next_peer_generation: std::sync::atomic::AtomicU64,
     /// The actor that holds every session's Publisher, told each subscriber
@@ -1474,14 +1473,7 @@ impl ConfigurationStore {
                     .next_peer_generation
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
                     .wrapping_add(1);
-                let replaced = peers
-                    .insert(binding.peer_id, BoundPeer {
-                        live,
-                        generation,
-                    });
-                if replaced.is_some() {
-                    self.close_peer_subscriptions(&applied);
-                }
+                peers.insert(binding.peer_id, BoundPeer { live, generation });
             }
             meta_signal_capsule_nexus::Set::RemovePeer(peer_id) => {
                 let mut peers = self.peers.lock().unwrap_or_else(|p| p.into_inner());
@@ -1489,7 +1481,6 @@ impl ConfigurationStore {
                 {
                     return Output::ConfigureRefused(ConfigurationRefusal::UnknownPeer(peer_id));
                 }
-                self.close_peer_subscriptions(&applied);
             }
             _ => {
                 return Output::ConfigureRefused(ConfigurationRefusal::Invalid(
@@ -1509,53 +1500,6 @@ impl ConfigurationStore {
             keeper: meta_signal_capsule_nexus::Keeper::Nexus,
             readiness: if ready.is_some() { Readiness::Ready } else { readiness(&self.partial.read().unwrap_or_else(|p| p.into_inner())) },
         })
-    }
-
-    fn close_peer_subscriptions(&self, setting: &meta_signal_capsule_nexus::Set) {
-        let peer_id = match setting {
-            meta_signal_capsule_nexus::Set::Peer(binding) => &binding.peer_id,
-            meta_signal_capsule_nexus::Set::RemovePeer(peer_id) => peer_id,
-            _ => return,
-        };
-        if let Some(subscriptions) = self.peer_subscriptions
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(peer_id)
-        {
-            for closing in subscriptions.into_iter().filter_map(|closing| closing.upgrade()) {
-                closing.close(Closing::Withdrawn);
-            }
-        }
-    }
-
-    fn register_peer_subscriber(&self, peer_id: &shared_translator::PeerId, generation: u64, closing: &Arc<SubscriptionClosing>) -> bool {
-        self.register_peer_subscriber_after_validation(peer_id, generation, closing, || {})
-    }
-
-    fn register_peer_subscriber_after_validation(
-        &self,
-        peer_id: &shared_translator::PeerId,
-        generation: u64,
-        closing: &Arc<SubscriptionClosing>,
-        after_validation: impl FnOnce(),
-    ) -> bool {
-        let peers = self.peers.lock().unwrap_or_else(|p| p.into_inner());
-        if peers.get(peer_id).map(|peer| peer.generation) != Some(generation) {
-            closing.close(Closing::Withdrawn);
-            return false;
-        }
-        // Rebinding takes the same peers lock before it removes and closes the
-        // old generation's subscriptions. Retaining this guard through
-        // insertion makes validation and registration one transaction with
-        // invalidation.
-        after_validation();
-        self.peer_subscriptions
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .entry(peer_id.clone())
-            .or_default()
-            .push(Arc::downgrade(closing));
-        true
     }
 
     /// Tells the actor that holds the Publishers each subscriber capacity
@@ -1989,134 +1933,9 @@ mod tests {
         ));
         let authority = dispatcher.configuration.peer(&actual);
         let accepted = dispatcher.admitted(&authority, &actual, public_query("any", &actual));
-        assert!(matches!(accepted, Some((PublicGrant::Peer { peer_id: bound, .. }, _)) if bound == peer_id), "matching kernel Caller admitted as its bound peer");
+        assert!(matches!(accepted, Some(((), ResolvedCall::Owned(shared_translator::Principal::Peer(bound), _))) if bound == peer_id), "matching kernel Caller admitted as its bound peer");
         let forged = shared_translator::Caller { process_id: shared_translator::ProcessId(actual.process_id.0 + 1), ..actual };
         assert!(dispatcher.admitted(&authority, &actual, public_query("any", &forged)).is_none(), "forged Caller rejected");
-    }
-
-    #[test]
-    fn peer_rebind_closes_old_binding_subscriptions() {
-        use meta_signal_capsule_nexus::Set;
-        use shared_translator::{PeerBinding, PeerId, PeerIdentity, ProcessId, UserId};
-        let store = ConfigurationStore::default();
-        let peer_id = PeerId("stable".into());
-        let binding = PeerBinding {
-            peer_id: peer_id.clone(),
-            peer_identity: PeerIdentity {
-                user_id: UserId(i64::from(nix::unistd::getuid().as_raw())),
-                process_id: ProcessId(i64::from(std::process::id())),
-            },
-        };
-        assert!(matches!(store.configure(Set::Peer(binding.clone()), || Ok(())), core_meta_capsule_nexus::Output::Configured(_)));
-        let queue = Arc::new(SubscriptionClosing::default());
-        assert!(store.register_peer_subscriber(&peer_id, 1, &queue));
-        assert!(queue.is_open());
-        assert!(matches!(store.configure(Set::Peer(binding), || Ok(())), core_meta_capsule_nexus::Output::Configured(_)));
-        assert!(!queue.is_open());
-    }
-
-    #[test]
-    fn subscription_registration_rejects_a_rebound_generation() {
-        use meta_signal_capsule_nexus::Set;
-        use shared_translator::{PeerBinding, PeerId, PeerIdentity, ProcessId, UserId};
-        let store = ConfigurationStore::default();
-        let peer_id = PeerId("stable".into());
-        let identity = PeerIdentity {
-            user_id: UserId(i64::from(nix::unistd::getuid().as_raw())),
-            process_id: ProcessId(i64::from(std::process::id())),
-        };
-        let binding = PeerBinding { peer_id: peer_id.clone(), peer_identity: identity.clone() };
-        assert!(matches!(store.configure(Set::Peer(binding.clone()), || Ok(())), core_meta_capsule_nexus::Output::Configured(_)));
-        let caller = shared_translator::Caller {
-            user_id: identity.user_id,
-            process_id: identity.process_id,
-        };
-        let (_, old_generation) = store.peer_for(&caller).expect("first binding admitted");
-        assert!(matches!(store.configure(Set::Peer(binding), || Ok(())), core_meta_capsule_nexus::Output::Configured(_)));
-        let stale = Arc::new(SubscriptionClosing::default());
-        assert!(!store.register_peer_subscriber(&peer_id, old_generation, &stale));
-        assert!(!stale.is_open());
-        let (_, new_generation) = store.peer_for(&caller).expect("replacement binding admitted");
-        let current = Arc::new(SubscriptionClosing::default());
-        assert!(store.register_peer_subscriber(&peer_id, new_generation, &current));
-        assert!(current.is_open());
-    }
-
-    #[test]
-    fn rebind_cannot_cross_validated_subscription_registration() {
-        use meta_signal_capsule_nexus::Set;
-        use shared_translator::{PeerBinding, PeerId, PeerIdentity, ProcessId, UserId};
-        use std::sync::{Arc, Barrier, mpsc};
-        use std::time::Duration;
-
-        let store = Arc::new(ConfigurationStore::default());
-        let peer_id = PeerId("stable".into());
-        let identity = PeerIdentity {
-            user_id: UserId(i64::from(nix::unistd::getuid().as_raw())),
-            process_id: ProcessId(i64::from(std::process::id())),
-        };
-        let binding = PeerBinding {
-            peer_id: peer_id.clone(),
-            peer_identity: identity.clone(),
-        };
-        assert!(matches!(
-            store.configure(Set::Peer(binding.clone()), || Ok(())),
-            core_meta_capsule_nexus::Output::Configured(_)
-        ));
-        let caller = shared_translator::Caller {
-            user_id: identity.user_id,
-            process_id: identity.process_id,
-        };
-        let (_, old_generation) = store.peer_for(&caller).expect("first binding admitted");
-        let stale = Arc::new(SubscriptionClosing::default());
-        let validated = Arc::new(Barrier::new(2));
-        let release = Arc::new(Barrier::new(2));
-
-        let registration = {
-            let store = Arc::clone(&store);
-            let peer_id = peer_id.clone();
-            let stale = Arc::clone(&stale);
-            let validated = Arc::clone(&validated);
-            let release = Arc::clone(&release);
-            std::thread::spawn(move || {
-                store.register_peer_subscriber_after_validation(
-                    &peer_id,
-                    old_generation,
-                    &stale,
-                    || {
-                        validated.wait();
-                        release.wait();
-                    },
-                )
-            })
-        };
-        validated.wait();
-
-        let (rebound, observed) = mpsc::channel();
-        let rebinding = {
-            let store = Arc::clone(&store);
-            std::thread::spawn(move || {
-                let response = store.configure(Set::Peer(binding), || Ok(()));
-                rebound.send(response).expect("report rebind");
-            })
-        };
-        assert!(
-            observed.recv_timeout(Duration::from_millis(50)).is_err(),
-            "rebind must wait while validated registration holds the peer transaction"
-        );
-        release.wait();
-        assert!(registration.join().expect("registration thread"));
-        assert!(matches!(
-            observed.recv_timeout(Duration::from_secs(1)).expect("rebind completed"),
-            core_meta_capsule_nexus::Output::Configured(_)
-        ));
-        rebinding.join().expect("rebind thread");
-        assert!(!stale.is_open(), "rebind closes the just-registered old generation");
-
-        let (_, new_generation) = store.peer_for(&caller).expect("replacement binding admitted");
-        let current = Arc::new(SubscriptionClosing::default());
-        assert!(store.register_peer_subscriber(&peer_id, new_generation, &current));
-        assert!(current.is_open(), "the current generation remains subscribed");
     }
 
     #[test]
@@ -3139,7 +2958,7 @@ mod tests {
     }
 
     #[test]
-    fn a_peer_rebind_withdraws_its_subscription_and_closes_its_connection() {
+    fn session_observation_survives_rebinding_and_removing_a_peer() {
         use meta_signal_capsule_nexus::Set;
         use shared_translator::{PeerBinding, PeerId, PeerIdentity, ProcessId, UserId};
         let (dispatcher, _emitter, pane) = started_dispatcher(Vec::new());
@@ -3174,13 +2993,18 @@ mod tests {
         client.set_read_timeout(Some(Duration::from_millis(500))).expect("timeout");
         let _ = read_frame(&mut client);
         configure(binding);
-        let capacity = signal::FrameCapacity::from(4096);
-        assert!(
-            nexus_exchange::EndingFrameReading::read_frame_or_end(&mut client, capacity)
-                .expect("the end of the connection")
-                .is_none(),
-            "a withdrawn subscription closes its connection"
-        );
+        assert!(matches!(
+            dispatcher.configuration.configure(Set::RemovePeer(PeerId("observer".into())), || Ok(())),
+            core_meta_capsule_nexus::Output::Configured(_)
+        ));
+        assert!(matches!(
+            dispatcher.dispatch(
+                signal_capsule_nexus::Input::Close(pane.clone()),
+                test_configuration(),
+            ),
+            signal_capsule_nexus::Output::Closed(signal_capsule_nexus::Outcome::Done)
+        ));
+        assert_eq!(read_frame(&mut client), changed(&pane, signal_capsule_nexus::State::Dead));
     }
 
     fn public_query(
@@ -3289,19 +3113,30 @@ mod tests {
     }
 
     #[test]
-    fn an_unbound_peer_is_answered_without_a_command_or_a_subscription() {
+    fn an_unbound_peer_observes_the_session_but_cannot_create_or_list_owned_panes() {
         use signal_capsule_nexus::{Input, Output, Root, Session, Workspace};
         let emitter = Arc::new(CountingEmitter(std::sync::atomic::AtomicUsize::new(0)));
         let dispatcher = Dispatcher::with_emitter(&test_paths(), emitter.clone());
         let session = Session("unbound".into());
         for input in [
             Input::Create(Workspace { session: session.clone(), root: Root("/tmp".into()), variable_vector: vec![] }),
-            Input::Subscribe(session),
+            Input::List(session.clone()),
         ] {
             assert_eq!(one_answer(&dispatcher, input, |caller| dispatcher.configuration.peer(caller)), Output::UnboundPeer);
         }
         assert_eq!(emitter.0.load(std::sync::atomic::Ordering::SeqCst), 0);
         assert_eq!(dispatcher.subscription_source_count(), 0);
+
+        // Session observation is not an owner operation: an unbound observer
+        // receives the session stream without a peer binding.
+        let mut observer = dispatcher.subscribe_as(
+            PublicAuthority::Unbound,
+            shared_translator::UserId(i64::from(nix::unistd::getuid().as_raw())),
+            session,
+            test_configuration(),
+        );
+        observer.set_read_timeout(Some(std::time::Duration::from_millis(250))).expect("timeout");
+        assert_eq!(read_frame(&mut observer), opened(Vec::new()));
     }
 
     struct LostEmission(Unobserved);

@@ -1,5 +1,18 @@
 # Upgrades
 
+## 0.12.4 — a session subscription needs no owner
+
+A signal peer without a binding can subscribe to a session. Changing or
+removing a binding no longer closes session subscriptions. Create, Start,
+Prompt, Press, Close and owner-filtered List still need to identify the
+owner: text calls use their login and direct signal calls use their peer
+binding. The records and contract vocabulary are unchanged.
+
+The runtime place (0700) is the host’s socket boundary. The paired-only
+emission proposal was withdrawn: the shared translator stays on serving
+0.9.3, with no bootstrap change. The Capsule deployment hold still in
+force is the live text-budget decision (xw0p).
+
 ## 0.12.3 — shared translator adapter
 
 Rebuild the pair together. The emission carries the shared contract’s typed
@@ -8,8 +21,7 @@ the response; the shared process call runs it with null standard input, one
 deadline and one combined output limit. The current contracts are ordinary
 5.0.1 and meta 2.0.3, on the same Nexus and translator types as the adapter.
 The adapter does not change pane ownership, stored records, the handling of
-unobserved calls, or the configuration keeper. The live text-budget and
-paired-emission admission requirements below remain deployment blockers.
+unobserved calls, or the configuration keeper. See 0.12.4 above for the deployment hold still in force.
 
 ## 0.12.2 — Ethos Zero 36 and the single-codec serving train
 
@@ -28,8 +40,8 @@ to restrict access. The translator's public socket has the same directory
 trust boundary. Its emission lane accepts calls from any peer that can
 open it and runs the program named in the call; 0.12.0 accepted emissions
 only from its paired Nexus and used the program configured in the translator.
-Keep the runtime place private. Do not deploy until the shared translator
-again accepts emissions only from its paired Nexus.
+Keep the runtime place private. The earlier paired-only deployment hold
+was withdrawn; see 0.12.4 above.
 
 ## 0.12.0 — one version for the whole Nexus; the owner in the pane's record; the Emission root; the configuration keeper
 

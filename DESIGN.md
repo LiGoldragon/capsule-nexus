@@ -81,7 +81,10 @@ no configuration lock is held during the external call.
 Both Nexus sockets speak one exchange per connection. The querying side
 greets with the digest of the call contract and sends the Call with its
 Caller. A one-shot query ends after its answer; a subscription receives its
-stream on that connection. An unbound public peer is answered UnboundPeer.
+stream on that connection. The session stream needs no owner: it opens for
+an unbound observer and continues when peer bindings change. A direct
+signal peer needs a binding only for a pane operation or owner-filtered
+List; without it the answer is UnboundPeer.
 
 The Capsule's state is owned by one Kameo actor on the daemon's tokio runtime:
 Memory, each pane's owner in its record, reservations and revisions, and for

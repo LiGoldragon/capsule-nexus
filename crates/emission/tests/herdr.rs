@@ -298,7 +298,7 @@ printf '%s\n' '{"id":"cli:agent:start","result":{"type":"agent_started","agent":
             Verb::AgentStart(AgentStart_Data {
                 pane_id: PaneId("w:p".into()),
                 command,
-                timeout: Timeout(20),
+                timeout: Timeout(200),
             }),
         )),
         ExternalOutcome::Uncertain

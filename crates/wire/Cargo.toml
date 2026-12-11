@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "0.12.3"
+version = "0.12.4"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
