@@ -257,7 +257,7 @@ rec {
       };
       "capsule-nexus-core" = rec {
         crateName = "capsule-nexus-core";
-        version = "0.6.0";
+        version = "0.12.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core; };
         libName = "capsule_nexus_core";
@@ -329,7 +329,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.9.0";
+        version = "0.12.0";
         edition = "2021";
         crateBin = [
           {
@@ -431,7 +431,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "0.10.0";
+        version = "0.12.0";
         edition = "2021";
         crateBin = [
           {
@@ -487,7 +487,7 @@ rec {
           {
             name = "meta-signal-capsule-nexus";
             packageId = "meta-signal-capsule-nexus";
-            rename = "meta-signal-capsule-nexus";
+            usesDefaultFeatures = false;
             features = [ "datom" ];
           }
           {
@@ -526,6 +526,7 @@ rec {
           {
             name = "signal-capsule-nexus";
             packageId = "signal-capsule-nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "translator";
@@ -551,7 +552,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "0.10.0";
+        version = "0.12.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -641,7 +642,7 @@ rec {
       };
       "core-meta-capsule-nexus" = rec {
         crateName = "core-meta-capsule-nexus";
-        version = "0.4.0";
+        version = "0.12.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core-meta; };
         libName = "core_meta_capsule_nexus";
@@ -770,7 +771,7 @@ rec {
       };
       "emission-capsule-nexus" = rec {
         crateName = "emission-capsule-nexus";
-        version = "0.6.0";
+        version = "0.12.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/emission; };
         libName = "emission_capsule_nexus";
@@ -1519,13 +1520,13 @@ rec {
       };
       "meta-signal-capsule-nexus" = rec {
         crateName = "meta-signal-capsule-nexus";
-        version = "1.0.1";
+        version = "2.0.0";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-capsule-nexus";
-          rev = "76b4235650b6b1940478c30fc992d17c6e0e0459";
-          sha256 = "0sq0nxflzbknz3gi3jz6kv5czwxqx6ina8h8bylqq80s5414q518";
+          rev = "545e754328e79419502bd53131fc00a223f56aa3";
+          sha256 = "1kpvzdzcxbv2l2air29g00srlcd3kj3s1g6b1fd2lfak9wkjrazi";
         };
         libName = "meta_signal_capsule_nexus";
         dependencies = [
@@ -1560,7 +1561,7 @@ rec {
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "translator/datom" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" ];
       };
       "mio" = rec {
         crateName = "mio";
@@ -2574,13 +2575,13 @@ rec {
       };
       "signal-capsule-nexus" = rec {
         crateName = "signal-capsule-nexus";
-        version = "3.0.0";
+        version = "4.0.0";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-capsule-nexus";
-          rev = "c0194987e9133126e3c8b2d4530e247ec437ee67";
-          sha256 = "0nnm5hqlwgxb8i7ds6n75aqrda4ajw5nvvjr38358j4hn81j8dr2";
+          rev = "c7268c2ce34e931a7ec2fad4f07b033d5665487f";
+          sha256 = "1j9p5wgihr5fia8j5jyv4rznzvq2awghxlkzz4n6w44p39dydpl6";
         };
         libName = "signal_capsule_nexus";
         dependencies = [
@@ -2609,7 +2610,7 @@ rec {
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" ];
       };
       "signal-hook-registry" = rec {
         crateName = "signal-hook-registry";

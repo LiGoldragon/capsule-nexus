@@ -18,8 +18,8 @@ use emission_capsule_nexus::PaneObservation;
 use generated::memory::{Answer, OwnedPane, PendingCreation};
 use nexus::{Capacity, Publisher, Publishing, Reached};
 use signal_capsule_nexus::{
-    Attempt, Command, CreationId, Keys, Known, Label, MemoryRefusal, ObservedEffect,
-    Outcome, Pane, Panes, Refusal, Session, State, StorePhase, StoreRefusal, Text,
+    Attempt, Command, CreationId, Keys, Known, Label, MatrixRefusal, ObservedEffect,
+    Outcome, Owner, Pane, Panes, Refusal, Session, State, StorePhase, StoreRefusal, Text,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -35,6 +35,26 @@ impl Protected {
     }
 }
 
+/// A caller as the owner of the panes it creates: a text caller owns by its
+/// login, a signal peer by its Peer entry. The owner is kept in the pane's
+/// record, so whose a pane is is read from Memory.
+pub trait Owning {
+    fn owner(&self) -> Owner;
+}
+
+impl Owning for translator::Principal {
+    fn owner(&self) -> Owner {
+        match self {
+            translator::Principal::Login(user_id) => {
+                Owner::Login(signal_capsule_nexus::UserId(user_id.0))
+            }
+            translator::Principal::Peer(peer_id) => {
+                Owner::Peer(signal_capsule_nexus::PeerId(peer_id.0.clone()))
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExternalResult<T> {
     Succeeded(T),
@@ -44,8 +64,8 @@ pub enum ExternalResult<T> {
 }
 
 pub trait Memory {
-    fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MemoryRefusal>;
-    fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MemoryRefusal>;
+    fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MatrixRefusal>;
+    fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MatrixRefusal>;
     /// The session's panes as a listing reconciles them: each pane's Known
     /// after the reconciliation, its state as observed and its attempt
     /// settled; a protected pane's Known is its record as it stands.
@@ -55,7 +75,7 @@ pub trait Memory {
         session: &Session,
         observed: &[PaneObservation],
         protected: &Protected,
-    ) -> Result<Vec<Known>, MemoryRefusal>;
+    ) -> Result<Vec<Known>, MatrixRefusal>;
     fn store_owned(&mut self, pane: OwnedPane) -> Answer;
     fn close_owned(&mut self, pane: &Pane) -> Answer;
     fn store_attempt(&mut self, pane: &Pane, attempt: Attempt) -> Answer;
@@ -65,8 +85,8 @@ pub trait Memory {
         observed: &[PaneObservation],
         protected: &Protected,
     ) -> Answer;
-    fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MemoryRefusal>;
-    fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MemoryRefusal>;
+    fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MatrixRefusal>;
+    fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MatrixRefusal>;
     fn store_pending(&mut self, pending: PendingCreation) -> Answer;
     fn finish_created(&mut self, creation_id: &CreationId, pane: Pane) -> Answer;
     fn discard_pending(&mut self, creation_id: &CreationId) -> Answer;
@@ -107,11 +127,11 @@ impl InMemory {
 }
 
 impl Memory for InMemory {
-    fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MemoryRefusal> {
+    fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MatrixRefusal> {
         Ok(self.panes.get(pane).cloned())
     }
 
-    fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MemoryRefusal> {
+    fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MatrixRefusal> {
         Ok(self
             .panes
             .values()
@@ -125,7 +145,7 @@ impl Memory for InMemory {
         session: &Session,
         observed: &[PaneObservation],
         protected: &Protected,
-    ) -> Result<Vec<Known>, MemoryRefusal> {
+    ) -> Result<Vec<Known>, MatrixRefusal> {
         Ok(self.project_listing(session, observed, protected))
     }
 
@@ -144,7 +164,7 @@ impl Memory for InMemory {
             owned.attempt = attempt;
             Answer::Succeeded
         } else {
-            Answer::Failed(MemoryRefusal(signal_capsule_nexus::Message(
+            Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
                 "attempt target is not owned".into(),
             )))
         }
@@ -168,11 +188,11 @@ impl Memory for InMemory {
         Answer::Succeeded
     }
 
-    fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MemoryRefusal> {
+    fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MatrixRefusal> {
         Ok(self.pending.get(creation_id).cloned())
     }
 
-    fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MemoryRefusal> {
+    fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MatrixRefusal> {
         Ok(self
             .pending
             .values()
@@ -183,7 +203,7 @@ impl Memory for InMemory {
 
     fn store_pending(&mut self, pending: PendingCreation) -> Answer {
         if self.pending.contains_key(&pending.creation_id) {
-            return Answer::Failed(MemoryRefusal(signal_capsule_nexus::Message(
+            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is already pending".into(),
             )));
         }
@@ -193,12 +213,12 @@ impl Memory for InMemory {
 
     fn finish_created(&mut self, creation_id: &CreationId, pane: Pane) -> Answer {
         let Some(pending) = self.pending.get(creation_id).cloned() else {
-            return Answer::Failed(MemoryRefusal(signal_capsule_nexus::Message(
+            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is not pending".into(),
             )));
         };
         if self.panes.contains_key(&pane) {
-            return Answer::Failed(MemoryRefusal(signal_capsule_nexus::Message(
+            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
                 "created pane is already owned".into(),
             )));
         }
@@ -206,6 +226,7 @@ impl Memory for InMemory {
         self.panes.insert(
             pane.clone(),
             OwnedPane {
+                owner: pending.principal.owner(),
                 pane,
                 workspace: pending.workspace,
                 label_option: None,
@@ -220,7 +241,7 @@ impl Memory for InMemory {
         if self.pending.remove(creation_id).is_some() {
             Answer::Succeeded
         } else {
-            Answer::Failed(MemoryRefusal(signal_capsule_nexus::Message(
+            Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is not pending".into(),
             )))
         }
@@ -370,11 +391,11 @@ impl<M: Memory> Core<M> {
             }
             ExternalResult::Refused(refusal) => match self.memory.discard_pending(&creation_id) {
                 Answer::Succeeded => Outcome::Refused(refusal),
-                Answer::Failed(memory_refusal) => store_refused(memory_refusal, StorePhase::Uncertain),
+                Answer::Failed(matrix_refusal) => store_refused(matrix_refusal, StorePhase::Uncertain),
             },
             ExternalResult::Unavailable(refusal) => match self.memory.discard_pending(&creation_id) {
                 Answer::Succeeded => Outcome::Unavailable(refusal),
-                Answer::Failed(memory_refusal) => store_refused(memory_refusal, StorePhase::Uncertain),
+                Answer::Failed(matrix_refusal) => store_refused(matrix_refusal, StorePhase::Uncertain),
             },
             ExternalResult::Uncertain => Outcome::Uncertain,
         }
@@ -552,10 +573,15 @@ impl<M: Memory> Core<M> {
         }
     }
 
-    /// Checks ownership before an external effect. Callers keep their own
-    /// reservation beside this Core while the effect is in flight.
-    pub fn preflight_owned(&self, pane: &Pane) -> Result<(), Outcome> {
-        self.require_owned(pane).map(|_| ())
+    /// Checks ownership before an external effect: the pane is the owner's,
+    /// as its record says, and a pane another owns is unknown to this one.
+    /// Callers keep their own reservation beside this Core while the effect
+    /// is in flight.
+    pub fn preflight_owned(&self, pane: &Pane, owner: &Owner) -> Result<(), Outcome> {
+        match self.require_owned(pane)? {
+            owned if &owned.owner == owner => Ok(()),
+            _ => Err(Outcome::Unknown(pane.clone())),
+        }
     }
 
     /// Returns whether a session has any owned panes. An empty owned set is a
@@ -612,9 +638,9 @@ impl<M: Memory> Core<M> {
     }
 }
 
-fn store_refused(memory_refusal: MemoryRefusal, store_phase: StorePhase) -> Outcome {
+fn store_refused(matrix_refusal: MatrixRefusal, store_phase: StorePhase) -> Outcome {
     Outcome::StoreRefused(StoreRefusal {
-        memory_refusal,
+        matrix_refusal,
         store_phase,
     })
 }
@@ -655,7 +681,7 @@ mod tests {
         fn refusal(&mut self, call: Call) -> Answer {
             if self.next.get() == Some(call) {
                 self.next.set(None);
-                Answer::Failed(MemoryRefusal(Message("selected test refusal".into())))
+                Answer::Failed(MatrixRefusal(Message("selected test refusal".into())))
             } else {
                 Answer::Succeeded
             }
@@ -663,19 +689,19 @@ mod tests {
     }
 
     impl Memory for RefusingMemory {
-        fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MemoryRefusal> {
+        fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MatrixRefusal> {
             if self.next.get() == Some(Call::Owned) {
                 self.next.set(None);
-                Err(MemoryRefusal(Message("selected test refusal".into())))
+                Err(MatrixRefusal(Message("selected test refusal".into())))
             } else {
                 self.memory.owned(pane)
             }
         }
 
-        fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MemoryRefusal> {
+        fn owned_in_session(&self, session: &Session) -> Result<Vec<OwnedPane>, MatrixRefusal> {
             if self.next.get() == Some(Call::Owned) {
                 self.next.set(None);
-                Err(MemoryRefusal(Message("selected test refusal".into())))
+                Err(MatrixRefusal(Message("selected test refusal".into())))
             } else {
                 self.memory.owned_in_session(session)
             }
@@ -686,7 +712,7 @@ mod tests {
             session: &Session,
             observed: &[PaneObservation],
             protected: &Protected,
-        ) -> Result<Vec<Known>, MemoryRefusal> {
+        ) -> Result<Vec<Known>, MatrixRefusal> {
             Ok(self.memory.project_listing(session, observed, protected))
         }
 
@@ -719,16 +745,16 @@ mod tests {
         ) -> Answer {
             if self.next.get() == Some(Call::ReconcileListing) {
                 self.next.set(None);
-                return Answer::Failed(MemoryRefusal(Message("selected test refusal".into())));
+                return Answer::Failed(MatrixRefusal(Message("selected test refusal".into())));
             }
             self.memory.reconcile_listing(session, observed, protected)
         }
 
-        fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MemoryRefusal> {
+        fn pending(&self, creation_id: &CreationId) -> Result<Option<PendingCreation>, MatrixRefusal> {
             self.memory.pending(creation_id)
         }
 
-        fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MemoryRefusal> {
+        fn pending_in_session(&self, session: &Session) -> Result<Vec<PendingCreation>, MatrixRefusal> {
             self.memory.pending_in_session(session)
         }
 
@@ -787,10 +813,16 @@ mod tests {
         }
     }
 
+    /// The owner the pending creation's login makes.
+    fn owner() -> Owner {
+        Owner::Login(signal_capsule_nexus::UserId(1000))
+    }
+
     fn seeded() -> InMemory {
         let mut memory = InMemory::default();
         memory
             .store_owned(OwnedPane {
+                owner: owner(),
                 pane: pane(),
                 workspace: workspace(),
                 label_option: Some(Label("mind/versionOne".into())),
@@ -810,6 +842,21 @@ mod tests {
             Outcome::Created(pane())
         );
         assert!(core.memory().owned(&pane()).expect("read").is_some());
+    }
+
+    #[test]
+    fn a_created_pane_records_its_owner_and_is_no_one_elses() {
+        let mut core = Core::new(InMemory::default());
+        core.prepare_creation(pending()).expect("pending creation");
+        core.create(creation_id(), ExternalResult::Succeeded(pane()));
+        let owned = core.memory().owned(&pane()).expect("read").expect("owned");
+        assert_eq!(owned.owner, owner());
+        assert_eq!(core.preflight_owned(&pane(), &owner()), Ok(()));
+        let peer = translator::Principal::Peer(translator::PeerId("flow".into())).owner();
+        assert_eq!(
+            core.preflight_owned(&pane(), &peer),
+            Err(Outcome::Unknown(pane()))
+        );
     }
 
     #[test]
@@ -990,6 +1037,7 @@ mod tests {
             pane_id: PaneId("gone".into()),
         };
         memory.store_owned(OwnedPane {
+            owner: owner(),
             pane: dead,
             workspace: workspace(),
             label_option: None,
@@ -1168,6 +1216,7 @@ mod tests {
             pane_id: PaneId("prompted".into()),
         };
         memory.store_owned(OwnedPane {
+            owner: owner(),
             pane: uncertain.clone(),
             workspace: workspace(),
             label_option: None,

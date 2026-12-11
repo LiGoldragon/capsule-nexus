@@ -39,8 +39,8 @@ const _: () = {
 };
 #[rustfmt::skip]
 const _: () = {
-    fn assert_sendkeys_data_arguable<T: Arguable>() {}
-    let _ = assert_sendkeys_data_arguable::<emission_capsule_nexus::SendKeys_Data>;
+    fn assert_keys_data_arguable<T: Arguable>() {}
+    let _ = assert_keys_data_arguable::<emission_capsule_nexus::Keys_Data>;
 };
 #[rustfmt::skip]
 const _: () = {

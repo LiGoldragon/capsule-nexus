@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-translator"
-version = "0.10.0"
+version = "0.12.0"
 edition = "2021"
 publish = false
 
@@ -20,8 +20,7 @@ protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optio
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
 
 [dependencies.signal-capsule-nexus]
-git = "https://github.com/LiGoldragon/signal-capsule-nexus"
-rev = "c0194987e9133126e3c8b2d4530e247ec437ee67"
+workspace = true
 
 [dependencies.shared-translator]
 package = "translator"
@@ -40,9 +39,7 @@ datom = []
 path = "../emission"
 
 [dependencies.meta-signal-capsule-nexus]
-package = "meta-signal-capsule-nexus"
-git = "https://github.com/LiGoldragon/meta-signal-capsule-nexus"
-rev = "76b4235650b6b1940478c30fc992d17c6e0e0459"
+workspace = true
 features = ["datom"]
 
 [[bin]]

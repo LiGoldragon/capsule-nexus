@@ -1,17 +1,15 @@
-; Temporary stand-in: Emission is a Signal root until ethos-zero supports Emission.
-Signal
+Emission
 [ signal_capsule_nexus:[ Session PaneId Pane Root Variable Command Text Keys State Refusal CreationId ]
   nexus_exchange:[ LaneFailure ] ]
-[ Emit.Herdr ]                                        ; emissions: one typed herdr call
-[ Emitted.ExternalOutcome                             ; external outcome
-  LaneFailed.LaneFailure ]                            ; the emission's lane failed, apart from every outcome
-[ Herdr.{ Session Verb }                               ; types: exactly one Session per call
-  Timeout.Integer
+[ Herdr ]                                             ; emissions: one typed herdr call
+[ ExternalOutcome                                     ; outcomes: what the translator observed
+  LaneFailed.LaneFailure ]                            ; past the last emission: the lane failed, apart from every outcome
+[ Herdr.{ Session Verb }                              ; types: exactly one Session per call
   Verb.[ WorkspaceCreate.{ CreationId Root Vector<Variable> }
          WorkspaceList
-         AgentStart.{ PaneId Command Timeout }
+         AgentStart.{ PaneId Command Timeout.Integer }
          AgentPrompt.{ PaneId Text }
-         SendKeys.{ PaneId Keys }
+         Keys.{ PaneId Keys }
          PaneClose.PaneId
          PaneList
          AgentList ]

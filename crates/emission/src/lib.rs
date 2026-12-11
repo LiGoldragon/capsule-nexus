@@ -2,16 +2,9 @@
 mod generated;
 pub use generated::*;
 
-/// The temporary Signal-root Emission contract source.
-pub const ETHOS: &str = include_str!("../ethos/emission.ethos");
-
-impl signal::Contracted for Input {
-    const CONTRACT_SOURCE: &'static str = ETHOS;
-}
-
 /// An emission whose lane failed is answered by its own variant, apart from
 /// every outcome the translator observed in the world.
-impl nexus_exchange::LaneFailing for Output {
+impl nexus_exchange::LaneFailing for Outcome {
     fn lane_failed(lane_failure: nexus_exchange::LaneFailure) -> Self {
         Self::LaneFailed(lane_failure)
     }

@@ -1,7 +1,7 @@
 Memory
-[ signal_capsule_nexus:[ Pane Workspace Label State Attempt MemoryRefusal CreationId ] ; imports
+[ signal_capsule_nexus:[ Owner Pane Workspace Label State Attempt MatrixRefusal CreationId ] ; imports
   translator:[ Principal ] ]
-[ OwnedPane.{ Pane Workspace Option<Label> State Attempt } ; an owned pane and its bounded attempt state
+[ OwnedPane.{ Owner Pane Workspace Option<Label> State Attempt } ; an owned pane, who owns it and its bounded attempt state
   Answer.[ Succeeded                               ; standard result of a Memory change
-            Failed.MemoryRefusal ]
+            Failed.MatrixRefusal ]
   PendingCreation.{ CreationId Principal Workspace } ]

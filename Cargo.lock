@@ -51,7 +51,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-nexus-core"
-version = "0.6.0"
+version = "0.12.0"
 dependencies = [
  "datom-codec",
  "emission-capsule-nexus",
@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "0.9.0"
+version = "0.12.0"
 dependencies = [
  "capsule-nexus-core",
  "capsule-nexus-wire",
@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "0.10.0"
+version = "0.12.0"
 dependencies = [
  "capsule-nexus-wire",
  "core-meta-capsule-nexus",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "0.10.0"
+version = "0.12.0"
 dependencies = [
  "core-meta-capsule-nexus",
  "datom-codec",
@@ -141,7 +141,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "core-meta-capsule-nexus"
-version = "0.4.0"
+version = "0.12.0"
 dependencies = [
  "datom-codec",
  "meta-signal-capsule-nexus",
@@ -185,7 +185,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "emission-capsule-nexus"
-version = "0.6.0"
+version = "0.12.0"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
@@ -428,8 +428,8 @@ dependencies = [
 
 [[package]]
 name = "meta-signal-capsule-nexus"
-version = "1.0.1"
-source = "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=76b4235650b6b1940478c30fc992d17c6e0e0459#76b4235650b6b1940478c30fc992d17c6e0e0459"
+version = "2.0.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-capsule-nexus?rev=545e754328e79419502bd53131fc00a223f56aa3#545e754328e79419502bd53131fc00a223f56aa3"
 dependencies = [
  "datom-codec",
  "protos",
@@ -726,8 +726,8 @@ dependencies = [
 
 [[package]]
 name = "signal-capsule-nexus"
-version = "3.0.0"
-source = "git+https://github.com/LiGoldragon/signal-capsule-nexus?rev=c0194987e9133126e3c8b2d4530e247ec437ee67#c0194987e9133126e3c8b2d4530e247ec437ee67"
+version = "4.0.0"
+source = "git+https://github.com/LiGoldragon/signal-capsule-nexus?rev=c7268c2ce34e931a7ec2fad4f07b033d5665487f#c7268c2ce34e931a7ec2fad4f07b033d5665487f"
 dependencies = [
  "datom-codec",
  "protos",

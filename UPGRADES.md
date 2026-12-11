@@ -1,5 +1,49 @@
 # Upgrades
 
+## 0.12.0 — one version for the whole Nexus; the owner in the pane's record; the Emission root; the configuration keeper
+
+Every member moves to 0.12.0, each written in its own manifest: core and
+core-meta from 0.6.0 and 0.4.0, the daemon from 0.9.0, emission from 0.6.0,
+the translator and the wire from 0.10.0. One Nexus, one version.
+
+**Pins.** signal-capsule-nexus 4.0.0 (c7268c2) and meta-signal-capsule-nexus
+2.0.0 (545e754), both named once in the workspace; the translator takes them
+from there. build-base moves to 4c0fca6, whose crate sets no longer list
+these contracts. Every other pin stays; ethos-zero stays at 2999292 (30.0.1),
+which already reads an Emission root.
+
+**The owner is in the pane's record.** `OwnedPane.{ Owner Pane Workspace
+Option<Label> State Attempt }`: a created pane records its owner, taken from
+its pending creation's principal (`Owning for translator::Principal`), and
+the daemon reads ownership from the record. Its side map of principals is
+gone; `Core::preflight_owned` takes the owner and answers a pane another owns
+`Unknown`, as before. `Owner.[ Login.UserId Peer.PeerId ]` is declared in
+signal-capsule-nexus. Memory's refusal is `MatrixRefusal`, where it was
+`MemoryRefusal`, and `StoreRefusal`'s field is `matrix_refusal`. The Memory
+format changes, a new subversion; Memory lives as long as the process and is
+never written, so there is no store to upgrade.
+
+**The Emission root.** `crates/emission/ethos/emission.ethos` is an Emission
+root, no longer a Signal-root stand-in: `Emission::Herdr(Herdr)` is the one
+emission, `Outcome::ExternalOutcome` what the translator observed and
+`Outcome::LaneFailed` the lane's failure, the outcome past the last emission.
+`Input::Emit` and `Output::Emitted` are gone, with the emission's
+`Contracted` (the emission lane never greets). The translator implements the
+generated `Emittable<Runtime> for Herdr`, where `server::execute` was. The
+verb `SendKeys` is `Keys` (`Verb::Keys(Keys_Data)`), and the argument library
+names `Keys_Data`.
+
+**The configuration keeper.** A meta answer names its keeper,
+`Configured.{ Set Keeper Readiness }` and `Invalid.{ Keeper SettingName
+Message }`, `Keeper.[ Nexus Translator ]`, where it named an `Owner`; the
+Datom text is unchanged.
+
+**To adopt.** A peer on the earlier contracts no longer greets this Nexus: both
+contracts' digests change. The emission lane keeps its archive's layout, one
+emission and the same two outcomes in the same order, and the daemon and the
+translator move together still, as `capsule-pair` runs them. Every Datom text
+a CLI reads or prints is as it was.
+
 ## 0.10.0 — the shared layer's 0.3.0: the meta socket on the runtime, the launcher ends its pair when told to
 
 The translator and the wire move to 0.10.0, the daemon to 0.9.0 and

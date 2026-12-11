@@ -7,8 +7,8 @@ Emission contracts are authored in Ethos and generated without hand-written
 wire types. The pure core owns pane Memory and outcome transitions; the
 translator owns Datom, JSON, and process execution.
 
-`ethos/emission.ethos` is the documented temporary Signal-root stand-in for
-Emission. Ethos-zero is unchanged.
+`crates/emission/ethos/emission.ethos` is an Emission root: the herdr call
+as a type, and the outcome the translator observed.
 
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the

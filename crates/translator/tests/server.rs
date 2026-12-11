@@ -1,8 +1,8 @@
 use emission_capsule_nexus::{
-    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, SendKeys_Data, Verb,
+    AgentPrompt_Data, AgentStart_Data, Emittable, ExternalOutcome, Herdr, Keys_Data, Verb,
     WorkspaceCreate_Data,
 };
-use capsule_nexus_translator::server::{execute, Runtime};
+use capsule_nexus_translator::server::Runtime;
 use emission_capsule_nexus::Timeout;
 use signal_capsule_nexus::{
     AgentKind, AgentName, Command, Executable, Keys, Name, PaneId, Program, Root, Session, State,
@@ -78,6 +78,12 @@ impl Drop for Fixture {
         let _ = fs::remove_file(&self.record);
         let _ = fs::remove_dir(&self.directory);
     }
+}
+
+/// The herdr call made as the translator socket makes it: the emission emitted
+/// on the runtime.
+fn execute(runtime: &Runtime, herdr: &Herdr) -> ExternalOutcome {
+    herdr.emit(runtime)
 }
 
 fn herdr(verb: Verb) -> Herdr {
@@ -215,7 +221,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     assert_eq!(
         execute(
             &runtime,
-            &herdr(Verb::SendKeys(SendKeys_Data {
+            &herdr(Verb::Keys(Keys_Data {
                 pane_id: PaneId("w:p".into()),
                 keys: Keys(vec!["ctrl-c".into(), "x y".into()]),
             })),

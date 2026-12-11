@@ -12,10 +12,6 @@ pub struct Herdr {
     pub verb: Verb,
 }
 #[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub struct Timeout(pub i64);
-#[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct WorkspaceCreate_Data {
@@ -23,6 +19,10 @@ pub struct WorkspaceCreate_Data {
     pub root: signal_capsule_nexus::Root,
     pub variable_vector: std::vec::Vec<signal_capsule_nexus::Variable>,
 }
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub struct Timeout(pub i64);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
@@ -41,7 +41,7 @@ pub struct AgentPrompt_Data {
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub struct SendKeys_Data {
+pub struct Keys_Data {
     pub pane_id: signal_capsule_nexus::PaneId,
     pub keys: signal_capsule_nexus::Keys,
 }
@@ -53,7 +53,7 @@ pub enum Verb {
     WorkspaceList,
     AgentStart(AgentStart_Data),
     AgentPrompt(AgentPrompt_Data),
-    SendKeys(SendKeys_Data),
+    Keys(Keys_Data),
     PaneClose(signal_capsule_nexus::PaneId),
     PaneList,
     AgentList,
@@ -123,34 +123,25 @@ pub enum ExternalOutcome {
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub enum Input {
-    Emit(Herdr),
+pub enum Emission {
+    Herdr(Herdr),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub enum Output {
-    Emitted(ExternalOutcome),
+pub enum Outcome {
+    ExternalOutcome(ExternalOutcome),
     LaneFailed(nexus_exchange::LaneFailure),
 }
 #[rustfmt::skip]
-#[allow(clippy::result_large_err, clippy::ptr_arg, clippy::borrowed_box)]
-pub trait Answering {
-    fn emit(&self, herdr: &Herdr) -> std::result::Result<ExternalOutcome, Output>;
+pub trait Emitted {
+    type Outcome;
 }
 #[rustfmt::skip]
-pub trait Answerable {
-    type Answer;
-    fn answer<Nexus: Answering>(&self, nexus: &Nexus) -> Self::Answer;
+pub trait Emittable<Translator>: Emitted {
+    fn emit(&self, translator: &Translator) -> Self::Outcome;
 }
 #[rustfmt::skip]
-impl Answerable for Input {
-    type Answer = Output;
-    fn answer<Nexus: Answering>(&self, nexus: &Nexus) -> Output {
-        match self {
-            Input::Emit(carried) => {
-                nexus.emit(carried).map_or_else(|refusal| refusal, Output::Emitted)
-            }
-        }
-    }
+impl Emitted for Herdr {
+    type Outcome = ExternalOutcome;
 }

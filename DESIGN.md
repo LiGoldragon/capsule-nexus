@@ -4,8 +4,12 @@
 
 The Nexus core receives and returns generated binary Signal values. It has no
 Datom, JSON, command-line, or process dependency. The translator owns the
-external herdr JSON and command line. `ethos/emission.ethos` is temporarily a
-Signal root because ethos-zero does not yet check an Emission root.
+external herdr JSON and command line. `crates/emission/ethos/emission.ethos`
+is an Emission root: its one emission, `Herdr`, is the herdr command line as a
+type, and its outcome, `ExternalOutcome`, is what the translator observed; the
+translator implements `Emittable<Runtime> for Herdr`. A lane that fails is the
+outcome past the last emission, `LaneFailed`, apart from every outcome the
+world answered.
 
 Ethos-zero emits the Rust root names `Input` and `Output` for a Signal, as the
 vision calls them, with its `Answering` and `Answerable` traits beside them.
@@ -21,7 +25,10 @@ deterministic `RefusingMemory` to prove three facts separately: refusal before
 an external attempt, an observed external success followed by Memory refusal,
 and uncertainty whose reconciliation marker could not be stored.
 
-A pane is acted on only after Memory proves ownership. Closing a pane closes
+A pane is acted on only after Memory proves ownership. Each `OwnedPane`
+record names its `Owner`, a text caller by its login or a signal peer by its
+Peer entry, taken from the principal of the creation it was made by; whose a
+pane is, for acting and for listing, is read from that record alone. Closing a pane closes
 that pane only. A successful complete list may mark an absent owned pane dead;
 a refusal or uncertainty changes no pane to dead. Labels are stored unchanged
 in Memory and joined onto public observations there; external observations do
@@ -116,9 +123,9 @@ peer's binding closes its connection; the querying side unsubscribes by
 abandoning the exchange or closing the connection.
 
 The Capsule's state is owned by one Kameo actor on the daemon's tokio runtime:
-Memory, ownership, reservations and revisions, and for each session that has a
-subscriber one `nexus::Publisher` over its panes, which holds the published
-state once. Each step an attempt makes on that state is one message; herdr calls
+Memory, each pane's owner in its record, reservations and revisions, and for
+each session that has a subscriber one `nexus::Publisher` over its panes, which
+holds the published state once. Each step an attempt makes on that state is one message; herdr calls
 run between the steps on the runtime's blocking pool. The operation that
 changes Memory publishes the pane's `Known` whole when Memory answers
 `Succeeded` and the Known moved, its label, state or attempt, so a Start's label

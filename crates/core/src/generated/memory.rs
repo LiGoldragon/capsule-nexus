@@ -8,6 +8,7 @@
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct OwnedPane {
+    pub owner: signal_capsule_nexus::Owner,
     pub pane: signal_capsule_nexus::Pane,
     pub workspace: signal_capsule_nexus::Workspace,
     pub label_option: std::option::Option<signal_capsule_nexus::Label>,
@@ -19,7 +20,7 @@ pub struct OwnedPane {
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub enum Answer {
     Succeeded,
-    Failed(signal_capsule_nexus::MemoryRefusal),
+    Failed(signal_capsule_nexus::MatrixRefusal),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]

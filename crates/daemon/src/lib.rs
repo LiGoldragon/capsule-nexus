@@ -2,6 +2,7 @@
 //! bodies its sockets are served with. The serving itself is every Nexus's,
 //! in `nexus-serving`.
 
+use capsule_nexus_core::Owning;
 use capsule_nexus_wire::CapsuleNexus;
 use meta_signal_capsule_nexus::{BootstrapRefusal, Message, SocketPath};
 use nexus_serving::{
@@ -311,14 +312,14 @@ struct SocketEmitter {
     lane: EmissionLane,
 }
 
-/// The Kameo actor that owns the Capsule's state: Memory and each session's
-/// Publisher in its Core, who owns each pane, the attempts in flight and each
-/// pane's revision. Every reading and change of that state is one of its
-/// messages, handled one at a time; the Publisher's state is held there once.
+/// The Kameo actor that owns the Capsule's state: Memory, whose records say
+/// who owns each pane, and each session's Publisher in its Core, the attempts
+/// in flight and each pane's revision. Every reading and change of that state
+/// is one of its messages, handled one at a time; the Publisher's state is
+/// held there once.
 #[derive(kameo::Actor)]
 pub struct Capsule {
     core: capsule_nexus_core::Core<capsule_nexus_core::InMemory>,
-    principals: std::collections::HashMap<signal_capsule_nexus::Pane, shared_translator::Principal>,
     reserved: std::collections::HashMap<signal_capsule_nexus::Pane, u64>,
     revisions: std::collections::HashMap<signal_capsule_nexus::Pane, u64>,
     next_reservation: u64,
@@ -330,12 +331,12 @@ pub struct Capsule {
 }
 
 /// What a listing captures before it is emitted: each owned pane's revision,
-/// the creations pending in the session, and every principal that owns a pane
-/// or a pending creation there.
+/// the creations pending in the session, and every owner of a pane or a
+/// pending creation there.
 type Captured = (
     std::collections::HashMap<signal_capsule_nexus::Pane, u64>,
     Vec<capsule_nexus_core::generated::memory::PendingCreation>,
-    Vec<shared_translator::Principal>,
+    Vec<signal_capsule_nexus::Owner>,
 );
 
 /// The listings a pending creation is adopted from: the panes, and the
@@ -349,7 +350,6 @@ impl Capsule {
     fn new(instance_id: signal_capsule_nexus::InstanceId) -> Self {
         Self {
             core: capsule_nexus_core::Core::new(capsule_nexus_core::InMemory::default()),
-            principals: std::collections::HashMap::new(),
             reserved: std::collections::HashMap::new(),
             revisions: std::collections::HashMap::new(),
             next_reservation: 1,
@@ -406,7 +406,7 @@ impl Capsule {
         };
         let Some(next) = self.next_creation_sequence.checked_add(1) else {
             return Err(signal_capsule_nexus::Outcome::StoreRefused(signal_capsule_nexus::StoreRefusal {
-                memory_refusal: signal_capsule_nexus::MemoryRefusal(signal_capsule_nexus::Message(
+                matrix_refusal: signal_capsule_nexus::MatrixRefusal(signal_capsule_nexus::Message(
                     "creation sequence exhausted".into(),
                 )),
                 store_phase: signal_capsule_nexus::StorePhase::BeforeEmission,
@@ -421,18 +421,17 @@ impl Capsule {
         Ok(creation_id)
     }
 
-    /// Joins a creation to the pane herdr made for it.
+    /// Joins a creation to the pane herdr made for it; the pane's record
+    /// takes its owner from the pending creation.
     #[message]
     fn finish_creation(
         &mut self,
         creation_id: signal_capsule_nexus::CreationId,
-        principal: shared_translator::Principal,
         external: capsule_nexus_core::ExternalResult<signal_capsule_nexus::Pane>,
     ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
         let outcome = self.core.create(creation_id, external);
         if let signal_capsule_nexus::Outcome::Created(pane) = &outcome {
             self.revisions.insert(pane.clone(), 1);
-            self.principals.insert(pane.clone(), principal);
         }
         Ok(outcome)
     }
@@ -445,10 +444,7 @@ impl Capsule {
         pane: signal_capsule_nexus::Pane,
     ) -> Result<u64, signal_capsule_nexus::Outcome> {
         use signal_capsule_nexus::Outcome;
-        self.core.preflight_owned(&pane)?;
-        if self.principals.get(&pane) != Some(&principal) {
-            return Err(Outcome::Unknown(pane));
-        }
+        self.core.preflight_owned(&pane, &principal.owner())?;
         if self.reserved.contains_key(&pane) {
             return Err(Outcome::AttemptInProgress(pane));
         }
@@ -518,7 +514,6 @@ impl Capsule {
         let outcome = self.core.close(pane.clone(), external);
         if outcome == signal_capsule_nexus::Outcome::Done {
             self.revisions.remove(&pane);
-            self.principals.remove(&pane);
         } else if outcome == signal_capsule_nexus::Outcome::Uncertain {
             bump_revision(&mut self.revisions, pane);
         }
@@ -534,9 +529,9 @@ impl Capsule {
         let owned = self.core.owned_in_session(&session)?;
         let pending = self.core.pending_in_session(&session)?;
         let owners = owned
-            .iter()
-            .filter_map(|owned| self.principals.get(&owned.pane).cloned())
-            .chain(pending.iter().map(|creation| creation.principal.clone()))
+            .into_iter()
+            .map(|owned| owned.owner)
+            .chain(pending.iter().map(|creation| creation.principal.owner()))
             .collect();
         Ok((self.revisions.clone(), pending, owners))
     }
@@ -553,8 +548,12 @@ impl Capsule {
         adoption: Option<Adoption>,
         external: capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
     ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
-        let outcome = self.reconciled(session, captured, pending, adoption, external);
-        Ok(filter_listing(outcome, &principal, &self.principals))
+        let outcome = self.reconciled(session.clone(), captured, pending, adoption, external);
+        let owned = match self.core.owned_in_session(&session) {
+            Ok(owned) => owned,
+            Err(refusal) => return Ok(refusal),
+        };
+        Ok(filter_listing(outcome, &principal.owner(), &owned))
     }
 
     /// Reconciles the session's own observation, which feeds its subscribers.
@@ -582,7 +581,7 @@ impl Capsule {
         use futures_util::StreamExt;
         let capacity = self.subscriber_capacity.ok_or_else(|| {
             signal_capsule_nexus::Outcome::StoreRefused(signal_capsule_nexus::StoreRefusal {
-                memory_refusal: signal_capsule_nexus::MemoryRefusal(signal_capsule_nexus::Message(
+                matrix_refusal: signal_capsule_nexus::MatrixRefusal(signal_capsule_nexus::Message(
                     "subscriber capacity is not configured".into(),
                 )),
                 store_phase: signal_capsule_nexus::StorePhase::BeforeEmission,
@@ -733,7 +732,7 @@ impl Dispatcher {
         configuration: Arc<ReadyCoreConfiguration>,
     ) -> signal_capsule_nexus::Answer {
         use emission_capsule_nexus::{
-            AgentPrompt_Data, AgentStart_Data, Herdr, SendKeys_Data, Verb, WorkspaceCreate_Data,
+            AgentPrompt_Data, AgentStart_Data, Herdr, Keys_Data, Verb, WorkspaceCreate_Data,
         };
         use capsule_nexus_core::generated::operation::Operation;
         use signal_capsule_nexus::{Answer, Output};
@@ -769,7 +768,6 @@ impl Dispatcher {
                     self.capsule
                         .ask(FinishCreation {
                             creation_id,
-                            principal,
                             external: created_result(external),
                         })
                         .blocking_send(),
@@ -844,7 +842,7 @@ impl Dispatcher {
                     &configuration,
                     Herdr {
                         session: press.pane.session.clone(),
-                        verb: Verb::SendKeys(SendKeys_Data {
+                        verb: Verb::Keys(Keys_Data {
                             pane_id: press.pane.pane_id.clone(),
                             keys: press.keys,
                         }),
@@ -889,7 +887,7 @@ impl Dispatcher {
                         Ok(captured) => captured,
                         Err(outcome) => return Answer::Once(Output::Listed(outcome)),
                     };
-                if !owners.contains(&principal) {
+                if !owners.contains(&principal.owner()) {
                     return Answer::Once(Output::Listed(signal_capsule_nexus::Outcome::Listed(Vec::new())));
                 }
                 let (adoption, external) = self.observed(&configuration, &session, &pending);
@@ -1063,8 +1061,8 @@ impl ExternalEmitter for SocketEmitter {
         configuration: &ReadyCoreConfiguration,
         herdr: emission_capsule_nexus::Herdr,
     ) -> EmissionResult {
-        let emitted = self.lane.emit::<_, emission_capsule_nexus::Output>(
-            &emission_capsule_nexus::Input::Emit(herdr),
+        let emitted = self.lane.emit::<_, emission_capsule_nexus::Outcome>(
+            &emission_capsule_nexus::Emission::Herdr(herdr),
             configuration.transport_timeout,
             configuration.frame_capacity_bytes,
         );
@@ -1072,11 +1070,11 @@ impl ExternalEmitter for SocketEmitter {
         // the translator unavailable, the effect perhaps done is uncertain,
         // and neither is ever an outcome the world answered.
         match emitted {
-            emission_capsule_nexus::Output::Emitted(outcome) => EmissionResult::External(outcome),
-            emission_capsule_nexus::Output::LaneFailed(
+            emission_capsule_nexus::Outcome::ExternalOutcome(outcome) => EmissionResult::External(outcome),
+            emission_capsule_nexus::Outcome::LaneFailed(
                 LaneFailure::Unsubmitted(fault) | LaneFailure::Declined(fault),
             ) => unavailable_transport(self.lane.translator_socket(), fault.0),
-            emission_capsule_nexus::Output::LaneFailed(LaneFailure::Unanswered(_)) => {
+            emission_capsule_nexus::Outcome::LaneFailed(LaneFailure::Unanswered(_)) => {
                 EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Uncertain)
             }
         }
@@ -1116,14 +1114,20 @@ fn protect_newer_state(
     )
 }
 
+/// A listing as its caller sees it: only the panes whose record names the
+/// caller as owner.
 fn filter_listing(
     outcome: signal_capsule_nexus::Outcome,
-    principal: &shared_translator::Principal,
-    principals: &std::collections::HashMap<signal_capsule_nexus::Pane, shared_translator::Principal>,
+    owner: &signal_capsule_nexus::Owner,
+    owned: &[capsule_nexus_core::generated::memory::OwnedPane],
 ) -> signal_capsule_nexus::Outcome {
     match outcome {
         signal_capsule_nexus::Outcome::Listed(mut known) => {
-            known.retain(|item| principals.get(&item.pane) == Some(principal));
+            known.retain(|item| {
+                owned
+                    .iter()
+                    .any(|record| record.pane == item.pane && &record.owner == owner)
+            });
             signal_capsule_nexus::Outcome::Listed(known)
         }
         other => other,
@@ -1290,7 +1294,6 @@ fn adopt_pending_creations(
             ),
             signal_capsule_nexus::Outcome::Created(_)
         ) {
-            state.principals.insert(pane.clone(), creation.principal.clone());
             state.revisions.insert(pane, 1);
         }
     }
@@ -1423,7 +1426,7 @@ impl ConfigurationStore {
     ) -> core_meta_capsule_nexus::Output {
         use core_meta_capsule_nexus::Output;
         use meta_signal_capsule_nexus::{
-            ConfigurationRefusal, Invalid_Data, Message, Owner, SettingName,
+            ConfigurationRefusal, Invalid_Data, Keeper, Message, SettingName,
         };
         let _transaction = self
             .configuration_transaction
@@ -1484,7 +1487,7 @@ impl ConfigurationStore {
         };
         if !valid {
             return Output::ConfigureRefused(ConfigurationRefusal::Invalid(Invalid_Data {
-                owner: Owner::Nexus,
+                keeper: Keeper::Nexus,
                 setting_name: name,
                 message: Message(
                     "invalid setting value".into(),
@@ -1590,7 +1593,7 @@ impl ConfigurationStore {
             _ => {
                 return Output::ConfigureRefused(ConfigurationRefusal::Invalid(
                     meta_signal_capsule_nexus::Invalid_Data {
-                        owner: meta_signal_capsule_nexus::Owner::Nexus,
+                        keeper: meta_signal_capsule_nexus::Keeper::Nexus,
                         setting_name: meta_signal_capsule_nexus::SettingName::Peer,
                         message: meta_signal_capsule_nexus::Message(
                             "a non-peer setting reached peer configuration".into(),
@@ -1728,7 +1731,7 @@ fn checked_duration(milliseconds: i64) -> Option<Duration> {
 fn invalid_peer(message: &str) -> meta_signal_capsule_nexus::ConfigurationRefusal {
     meta_signal_capsule_nexus::ConfigurationRefusal::Invalid(
         meta_signal_capsule_nexus::Invalid_Data {
-            owner: meta_signal_capsule_nexus::Owner::Nexus,
+            keeper: meta_signal_capsule_nexus::Keeper::Nexus,
             setting_name: meta_signal_capsule_nexus::SettingName::Peer,
             message: meta_signal_capsule_nexus::Message(message.into()),
         },
@@ -2170,7 +2173,7 @@ mod tests {
             assert_eq!(request.lane, Lane::EmissionSignal);
             assert_eq!(request.kind, Kind::Request);
             std::thread::sleep(Duration::from_millis(100));
-            let answer = emission_capsule_nexus::Output::Emitted(ExternalOutcome::Started(
+            let answer = emission_capsule_nexus::Outcome::ExternalOutcome(ExternalOutcome::Started(
                 signal_capsule_nexus::State::Idle,
             ))
             .signalize()

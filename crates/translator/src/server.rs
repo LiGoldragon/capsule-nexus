@@ -6,9 +6,9 @@ use crate::runner::{self, Captured};
 use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload, CapsuleNexus};
 use core_meta_capsule_nexus::CoreSet;
 use emission_capsule_nexus::{
-    AgentListing, AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, PaneListing,
-    SendKeys_Data, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel,
-    WorkspaceListing,
+    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, Emittable, ExternalOutcome, Herdr,
+    Keys_Data, Outcome, PaneListing, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId,
+    WorkspaceLabel, WorkspaceListing,
 };
 use meta_signal_capsule_nexus::Set;
 use serde::Deserialize;
@@ -133,7 +133,7 @@ impl MetaTranslating for CapsuleTranslator {
                     meta_signal_capsule_nexus::Output::Configured(
                         meta_signal_capsule_nexus::Configured_Data {
                             set: public_setting(configured.core_set),
-                            owner: meta_signal_capsule_nexus::Owner::Nexus,
+                            keeper: meta_signal_capsule_nexus::Keeper::Nexus,
                             readiness: self.configuration.merged(configured.readiness),
                         },
                     )
@@ -156,16 +156,12 @@ impl MetaTranslating for CapsuleTranslator {
 }
 
 impl EmissionAnswering for CapsuleTranslator {
-    type Emission = emission_capsule_nexus::Input;
-    type Outcome = emission_capsule_nexus::Output;
+    type Emission = Emission;
+    type Outcome = Outcome;
 
-    fn emitted(
-        &self,
-        ready: &ReadyTranslatorConfiguration,
-        emission: emission_capsule_nexus::Input,
-    ) -> emission_capsule_nexus::Output {
-        let emission_capsule_nexus::Input::Emit(herdr) = emission;
-        emission_capsule_nexus::Output::Emitted(execute(&ready.runtime(), &herdr))
+    fn emitted(&self, ready: &ReadyTranslatorConfiguration, emission: Emission) -> Outcome {
+        let Emission::Herdr(herdr) = emission;
+        Outcome::ExternalOutcome(herdr.emit(&ready.runtime()))
     }
 }
 
@@ -245,7 +241,7 @@ impl TranslatorConfiguration {
     }
 
     pub fn apply(&self, setting: Set) -> meta_signal_capsule_nexus::Output {
-        use meta_signal_capsule_nexus::{Configured_Data, Output, Owner, SettingName};
+        use meta_signal_capsule_nexus::{Configured_Data, Keeper, Output, SettingName};
         let applied = setting.clone();
         let mut partial = self
             .partial
@@ -283,7 +279,7 @@ impl TranslatorConfiguration {
             Set::HerdrPath(_) => Some(SettingName::HerdrPath),
             other => {
                 return Output::ConfigureRefused(invalid_setting(
-                    Owner::Translator,
+                    Keeper::Translator,
                     setting_name(&other),
                     "setting belongs to Nexus",
                 ))
@@ -291,7 +287,7 @@ impl TranslatorConfiguration {
         };
         if let Some(name) = invalid {
             return Output::ConfigureRefused(invalid_setting(
-                Owner::Translator,
+                Keeper::Translator,
                 name,
                 "invalid setting value",
             ));
@@ -300,7 +296,7 @@ impl TranslatorConfiguration {
         drop(partial);
         Output::Configured(Configured_Data {
             set: applied,
-            owner: Owner::Translator,
+            keeper: Keeper::Translator,
             readiness: readiness(awaiting),
         })
     }
@@ -367,32 +363,35 @@ fn setting_name(setting: &Set) -> meta_signal_capsule_nexus::SettingName {
 }
 
 fn invalid_setting(
-    owner: meta_signal_capsule_nexus::Owner,
+    keeper: meta_signal_capsule_nexus::Keeper,
     setting_name: meta_signal_capsule_nexus::SettingName,
     message: &str,
 ) -> meta_signal_capsule_nexus::ConfigurationRefusal {
     meta_signal_capsule_nexus::ConfigurationRefusal::Invalid(meta_signal_capsule_nexus::Invalid_Data {
-        owner,
+        keeper,
         setting_name,
         message: meta_signal_capsule_nexus::Message(message.into()),
     })
 }
 
-/// Executes one typed external emission with a captured configuration snapshot.
-pub fn execute(runtime: &Runtime, herdr: &Herdr) -> ExternalOutcome {
-    match &herdr.verb {
-        Verb::WorkspaceCreate(command) => execute_command(runtime, &herdr.session, command),
-        Verb::WorkspaceList => execute_command(runtime, &herdr.session, &ListArgument::Workspace),
-        Verb::AgentStart(command) => execute_command(runtime, &herdr.session, command),
-        Verb::AgentPrompt(command) => execute_command(runtime, &herdr.session, command),
-        Verb::SendKeys(command) => execute_command(runtime, &herdr.session, command),
-        Verb::PaneClose(pane_id) => execute_command(
-            runtime,
-            &herdr.session,
-            &PaneCloseArgument(pane_id.clone()),
-        ),
-        Verb::PaneList => execute_command(runtime, &herdr.session, &ListArgument::Pane),
-        Verb::AgentList => execute_command(runtime, &herdr.session, &ListArgument::Agent),
+/// One typed herdr call, made with a captured configuration snapshot: the
+/// command line the emission is, and what the translator observed of it.
+impl Emittable<Runtime> for Herdr {
+    fn emit(&self, runtime: &Runtime) -> ExternalOutcome {
+        match &self.verb {
+            Verb::WorkspaceCreate(command) => execute_command(runtime, &self.session, command),
+            Verb::WorkspaceList => execute_command(runtime, &self.session, &ListArgument::Workspace),
+            Verb::AgentStart(command) => execute_command(runtime, &self.session, command),
+            Verb::AgentPrompt(command) => execute_command(runtime, &self.session, command),
+            Verb::Keys(command) => execute_command(runtime, &self.session, command),
+            Verb::PaneClose(pane_id) => execute_command(
+                runtime,
+                &self.session,
+                &PaneCloseArgument(pane_id.clone()),
+            ),
+            Verb::PaneList => execute_command(runtime, &self.session, &ListArgument::Pane),
+            Verb::AgentList => execute_command(runtime, &self.session, &ListArgument::Agent),
+        }
     }
 }
 
@@ -476,7 +475,7 @@ impl Arguable for AgentPrompt_Data {
     }
 }
 
-impl Arguable for SendKeys_Data {
+impl Arguable for Keys_Data {
     fn arguments(&self) -> Vec<String> {
         let mut arguments = vec![
             "pane".into(),
@@ -566,7 +565,7 @@ impl ExternalCommand for AgentPrompt_Data {
     }
 }
 
-impl ExternalCommand for SendKeys_Data {
+impl ExternalCommand for Keys_Data {
     fn response_id(&self) -> &'static str { "cli:pane:send-keys" }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
         if stdout.is_empty() { ExternalOutcome::Done } else { ExternalOutcome::Uncertain }
