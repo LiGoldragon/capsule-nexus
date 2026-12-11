@@ -1,10 +1,8 @@
 use emission_capsule_nexus::{
-    AgentPrompt_Data, AgentStart_Data, Emittable, ExternalOutcome, Herdr, Keys_Data, Verb,
+    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, HerdrCall, Timeout, Keys_Data, Verb,
     WorkspaceCreate_Data,
 };
-use capsule_nexus_translator::CapsuleTranslator;
-use emission_capsule_nexus::{Execution, HerdrCall, OutputLimit, Program as HerdrProgram};
-use emission_capsule_nexus::Timeout;
+use translator_contract::{Bounds, Emittable, OutputLimit, Program as ContractProgram, Timeout as ProcessTimeout};
 use signal_capsule_nexus::{
     AgentKind, AgentName, Command, Executable, Keys, Name, PaneId, Program, Root, Session, State,
     Text, Value, Variable,
@@ -56,8 +54,21 @@ impl Fixture {
         }
     }
 
-    fn execution(&self) -> Execution {
-        Execution { program: HerdrProgram(self.executable.to_str().unwrap().into()), timeout: Timeout(5_000), output_limit: OutputLimit(64 * 1024) }
+    /// The emission of `verb` on this fixture's herdr, its call bounded by
+    /// `timeout` milliseconds.
+    fn herdr_within(&self, timeout: i64, verb: Verb) -> HerdrCall {
+        HerdrCall {
+            program: ContractProgram(self.executable.to_string_lossy().into_owned()),
+            bounds: Bounds {
+                timeout: ProcessTimeout(timeout),
+                output_limit: OutputLimit(64 * 1024),
+            },
+            herdr: Herdr { session: Session("main".into()), verb },
+        }
+    }
+
+    fn herdr(&self, verb: Verb) -> HerdrCall {
+        self.herdr_within(5_000, verb)
     }
 
     fn arguments(&self) -> Vec<String> {
@@ -77,17 +88,9 @@ impl Drop for Fixture {
     }
 }
 
-/// The herdr call made as the translator socket makes it: the emission emitted
-/// on the runtime.
-fn execute(execution: &Execution, herdr: &Herdr) -> ExternalOutcome {
-    HerdrCall { execution: execution.clone(), herdr: herdr.clone() }.emit(&CapsuleTranslator)
-}
-
-fn herdr(verb: Verb) -> Herdr {
-    Herdr {
-        session: Session("main".into()),
-        verb,
-    }
+/// Emits as the Capsule's translator does.
+fn execute(herdr: &HerdrCall) -> ExternalOutcome {
+    herdr.emit()
 }
 
 const SUCCESS_SCRIPT: &str = r#"
@@ -123,11 +126,8 @@ esac
 #[test]
 fn production_execute_covers_every_external_verb_and_exact_argv() {
     let fixture = Fixture::new(SUCCESS_SCRIPT);
-    let runtime = fixture.execution();
 
-    let created = execute(
-        &runtime,
-        &herdr(Verb::WorkspaceCreate(WorkspaceCreate_Data {
+    let created = execute(&fixture.herdr(Verb::WorkspaceCreate(WorkspaceCreate_Data {
             creation_id: signal_capsule_nexus::CreationId {
                 instance_id: signal_capsule_nexus::InstanceId("fixture".into()),
                 sequence: signal_capsule_nexus::Sequence(1),
@@ -157,16 +157,14 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     );
 
     let ExternalOutcome::Workspaces(workspaces) =
-        execute(&runtime, &herdr(Verb::WorkspaceList))
+        execute(&fixture.herdr(Verb::WorkspaceList))
     else {
         panic!("workspace list expected");
     };
     assert_eq!(workspaces.len(), 1);
     assert_eq!(workspaces[0].workspace_id.0, "w");
 
-    let started = execute(
-        &runtime,
-        &herdr(Verb::AgentStart(AgentStart_Data {
+    let started = execute(&fixture.herdr(Verb::AgentStart(AgentStart_Data {
             pane_id: PaneId("w:p".into()),
             command: Command {
                 agent_name: AgentName("probe".into()),
@@ -201,9 +199,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     );
 
     assert_eq!(
-        execute(
-            &runtime,
-            &herdr(Verb::AgentPrompt(AgentPrompt_Data {
+        execute(&fixture.herdr(Verb::AgentPrompt(AgentPrompt_Data {
                 pane_id: PaneId("w:p".into()),
                 text: Text("hello there".into()),
             })),
@@ -216,9 +212,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     );
 
     assert_eq!(
-        execute(
-            &runtime,
-            &herdr(Verb::Keys(Keys_Data {
+        execute(&fixture.herdr(Verb::Keys(Keys_Data {
                 pane_id: PaneId("w:p".into()),
                 keys: Keys(vec!["ctrl-c".into(), "x y".into()]),
             })),
@@ -239,19 +233,17 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
     );
 
     assert_eq!(
-        execute(
-            &runtime,
-            &herdr(Verb::PaneClose(PaneId("w:p".into()))),
+        execute(&fixture.herdr(Verb::PaneClose(PaneId("w:p".into()))),
         ),
         ExternalOutcome::Done
     );
 
-    let ExternalOutcome::Panes(panes) = execute(&runtime, &herdr(Verb::PaneList)) else {
+    let ExternalOutcome::Panes(panes) = execute(&fixture.herdr(Verb::PaneList)) else {
         panic!("pane list expected");
     };
     assert_eq!(panes.len(), 1);
     assert_eq!(panes[0].pane.pane_id.0, "w:p");
-    let ExternalOutcome::Agents(agents) = execute(&runtime, &herdr(Verb::AgentList)) else {
+    let ExternalOutcome::Agents(agents) = execute(&fixture.herdr(Verb::AgentList)) else {
         panic!("agent list expected");
     };
     assert_eq!(agents.len(), 1);
@@ -264,10 +256,7 @@ fn production_execute_preserves_symbolic_refusal_and_process_status() {
         r#"printf '%s\n' '{"id":"cli:pane:close","error":{"code":"agent_executable_not_allowed","message":"not configured"}}' >&2
 exit 7"#,
     );
-    let outcome = execute(
-        &fixture.execution(),
-        &herdr(Verb::PaneClose(PaneId("w:p".into()))),
-    );
+    let outcome = execute(&fixture.herdr(Verb::PaneClose(PaneId("w:p".into()))));
     let ExternalOutcome::Refused(refusal) = outcome else {
         panic!("typed refusal expected, got {outcome:?}");
     };
@@ -277,13 +266,11 @@ exit 7"#,
 }
 
 #[test]
-fn a_start_runs_within_the_execution_bound_in_its_emission() {
+fn a_call_runs_within_the_bounds_its_emission_carries() {
     let fixture = Fixture::new(
         r#"sleep 0.08
 printf '%s\n' '{"id":"cli:agent:start","result":{"type":"agent_started","agent":{"terminal_id":"t","name":"probe","agent":"codex","agent_status":"idle","workspace_id":"w","tab_id":"tab","pane_id":"w:p","focused":true,"interactive_ready":true,"revision":2},"argv":["codex"]}}'"#,
     );
-    let mut runtime = fixture.execution();
-    runtime.timeout = Timeout(200);
     let command = Command {
         agent_name: AgentName("probe".into()),
         agent_kind: AgentKind::Codex,
@@ -293,28 +280,27 @@ printf '%s\n' '{"id":"cli:agent:start","result":{"type":"agent_started","agent":
 
     let began = std::time::Instant::now();
     assert_eq!(
-        execute(
-            &runtime,
-            &herdr(Verb::AgentStart(AgentStart_Data {
+        execute(&fixture.herdr_within(
+            200,
+            Verb::AgentStart(AgentStart_Data {
                 pane_id: PaneId("w:p".into()),
                 command: command.clone(),
                 timeout: Timeout(200),
-            })),
-        ),
+            }),
+        )),
         ExternalOutcome::Started(State::Idle)
     );
     assert!(began.elapsed() >= std::time::Duration::from_millis(70));
-    runtime.timeout = Timeout(20);
 
     assert_eq!(
-        execute(
-            &runtime,
-            &herdr(Verb::AgentStart(AgentStart_Data {
+        execute(&fixture.herdr_within(
+            20,
+            Verb::AgentStart(AgentStart_Data {
                 pane_id: PaneId("w:p".into()),
                 command,
-                timeout: Timeout(200),
-            })),
-        ),
+                timeout: Timeout(20),
+            }),
+        )),
         ExternalOutcome::Uncertain
     );
 }

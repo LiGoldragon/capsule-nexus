@@ -100,7 +100,10 @@ The shared nexus-serving layer serves public and meta connections on the
 runtime. Capsule supplies the principal for an admitted exchange and the
 body of the query. The shared translator-serving layer reads text within
 the bootstrap budget, attaches the Caller, and writes the answers back.
-The Capsule translator implements the ordinary, meta and emission bodies.
+Capsule names two call envelopes and one emission in its translator. The
+ordinary and meta envelopes implement `Enveloping`; their answers implement
+`Answered`. Capsule retains the conversion between its public meta contract
+and the daemon’s core-meta contract. There is no second serving loop.
 The CLIs take a datom alone and use the place named in the component's
 configuration file. The pair launcher ends both processes when either exits.
 
@@ -112,8 +115,10 @@ one session prefix and decodes through the same concrete command type; there
 is no parallel invocation or decoder selection table.
 Successful Herdr JSON is decoded only from stdout. A nonzero process result is
 decoded only from Herdr's documented stderr error envelope, with no fallback
-between the channels. The bounded runner drains both pipes while retaining at
-most the configured joint output limit. `Subscribe` is routed once into its
+between the channels. The Herdr interpreter emits the shared contract’s bounded `ProcessCall` with
+`StandardInput::Null`. It captures stdout and stderr within one output limit.
+Ethos Zero 36 generates the carrier’s associated outcome but no body for the
+root dispatch. The one handwritten arm wraps the carrier’s observed outcome. `Subscribe` is routed once into its
 dedicated stream, one exchange on the Nexus; it has no parallel one-shot fallback.
 
 Every authored Ethos contract has its own deterministic generated-file check.

@@ -1,12 +1,10 @@
 Emission
-[ :signal_capsule_nexus:[ Session PaneId Pane Root Variable Command Text Keys State Refusal CreationId ] ]
+[ :signal_capsule_nexus:[ Session PaneId Pane Root Variable Command Text Keys State Refusal CreationId ]
+  :translator_contract:[ Program Bounds ] ]
 [ HerdrCall ]                                             ; one native typed herdr call
 [ ExternalOutcome ]                                   ; the only outcome
-[ HerdrCall.{ Execution Herdr }
-  Execution.{ Program Timeout OutputLimit }
-  Program.String
+[ HerdrCall.{ Program Bounds Herdr }
   Timeout.Integer
-  OutputLimit.Integer
   Herdr.{ Session Verb }                              ; types: exactly one Session per call
   Verb.[ WorkspaceCreate.{ CreationId Root ⟦ Variable ⟧ }
          WorkspaceList

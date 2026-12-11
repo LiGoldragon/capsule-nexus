@@ -5,7 +5,10 @@
 //! `public_call::Input` on the public socket, `meta_call::Input` on the meta
 //! socket. Each greets with the digest of its own authored source.
 
+use crate::{meta_call, meta_payload, public_call, public_payload};
+use shared_translator::Caller;
 use signal::Contracted;
+use translator_contract::{Answered, Enveloping, NexusFailure};
 
 /// The authored source of the public call contract, whose digest greets the
 /// public socket.
@@ -21,6 +24,68 @@ impl Contracted for crate::public_call::Input {
 
 impl Contracted for crate::meta_call::Input {
     const CONTRACT_SOURCE: &'static str = META_CALL_ETHOS;
+}
+
+impl Enveloping for public_call::Input {
+    type Caller = Caller;
+    type Input = signal_capsule_nexus::Input;
+    type Response = public_call::Output;
+
+    fn enveloped(caller: Caller, input: Self::Input) -> Self {
+        public_call::Input::Call(public_call::Call_Data {
+            caller,
+            public_input: public_payload::Input(input),
+        })
+    }
+}
+
+impl Answered for public_call::Output {
+    type Output = signal_capsule_nexus::Output;
+
+    fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
+        match response {
+            public_call::Output::Answered(output) => Ok(output.0),
+            public_call::Output::Failed(message) => Err(NexusFailure(message)),
+        }
+    }
+}
+
+impl Enveloping for meta_call::Input {
+    type Caller = Caller;
+    type Input = meta_signal_capsule_nexus::Input;
+    type Response = meta_call::Output;
+
+    fn enveloped(caller: Caller, input: Self::Input) -> Self {
+        let meta_signal_capsule_nexus::Input::Configure(setting) = input;
+        meta_call::Input::Call(meta_call::Call_Data {
+            caller,
+            meta_input: meta_payload::Input(core_meta_capsule_nexus::Input::Configure(setting)),
+        })
+    }
+}
+
+impl Answered for meta_call::Output {
+    type Output = meta_signal_capsule_nexus::Output;
+
+    fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
+        match response {
+            meta_call::Output::Answered(output) => Ok(match output.0 {
+                core_meta_capsule_nexus::Output::Configured(configured) => {
+                    meta_signal_capsule_nexus::Output::Configured(
+                        meta_signal_capsule_nexus::Configured_Data {
+                            set: configured.set,
+                            keeper: configured.keeper,
+                            readiness: configured.readiness,
+                        },
+                    )
+                }
+                core_meta_capsule_nexus::Output::ConfigureRefused(refusal) => {
+                    meta_signal_capsule_nexus::Output::ConfigureRefused(refusal)
+                }
+            }),
+            meta_call::Output::Failed(message) => Err(NexusFailure(message)),
+        }
+    }
 }
 
 #[cfg(test)]

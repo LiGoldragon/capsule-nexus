@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "0.12.2"
+version = "0.12.3"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -17,6 +17,8 @@ datom = [
 ]
 
 [dependencies]
+translator-contract.workspace = true
+meta-signal-capsule-nexus.workspace = true
 datom-codec = { workspace = true, optional = true }
 protos = { workspace = true, optional = true }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }

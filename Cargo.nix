@@ -257,7 +257,7 @@ rec {
       };
       "capsule-nexus-core" = rec {
         crateName = "capsule-nexus-core";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core; };
         libName = "capsule_nexus_core";
@@ -329,7 +329,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         crateBin = [
           {
@@ -415,6 +415,11 @@ rec {
             features = [ "unix" ];
           }
           {
+            name = "translator-contract";
+            packageId = "translator-contract";
+            usesDefaultFeatures = false;
+          }
+          {
             name = "translator-serving";
             packageId = "translator-serving";
             usesDefaultFeatures = false;
@@ -436,7 +441,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         crateBin = [
           {
@@ -473,26 +478,8 @@ rec {
             packageId = "capsule-nexus-wire";
           }
           {
-            name = "core-meta-capsule-nexus";
-            packageId = "core-meta-capsule-nexus";
-          }
-          {
-            name = "datom-codec";
-            packageId = "datom-codec";
-            optional = true;
-          }
-          {
             name = "emission-capsule-nexus";
             packageId = "emission-capsule-nexus";
-          }
-          {
-            name = "libc";
-            packageId = "libc";
-          }
-          {
-            name = "meta-signal-capsule-nexus";
-            packageId = "meta-signal-capsule-nexus";
-            usesDefaultFeatures = false;
           }
           {
             name = "nexus-exchange";
@@ -500,37 +487,8 @@ rec {
             usesDefaultFeatures = false;
           }
           {
-            name = "nix";
-            packageId = "nix";
-            features = [ "fs" "poll" "process" "signal" "socket" "user" ];
-          }
-          {
-            name = "protos";
-            packageId = "protos";
-            optional = true;
-          }
-          {
-            name = "rkyv";
-            packageId = "rkyv";
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-          {
-            name = "serde";
-            packageId = "serde";
-            features = [ "derive" ];
-          }
-          {
-            name = "serde_json";
-            packageId = "serde_json";
-          }
-          {
             name = "signal";
             packageId = "signal";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "signal-capsule-nexus";
-            packageId = "signal-capsule-nexus";
             usesDefaultFeatures = false;
           }
           {
@@ -551,15 +509,45 @@ rec {
             usesDefaultFeatures = false;
           }
         ];
+        devDependencies = [
+          {
+            name = "core-meta-capsule-nexus";
+            packageId = "core-meta-capsule-nexus";
+          }
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+          }
+          {
+            name = "meta-signal-capsule-nexus";
+            packageId = "meta-signal-capsule-nexus";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "signal-capsule-nexus";
+            packageId = "signal-capsule-nexus";
+            usesDefaultFeatures = false;
+          }
+        ];
         features = {
-          "datom" = [ "dep:protos" "dep:datom-codec" "signal-capsule-nexus/datom" ];
-          "text" = [ "datom" "shared-translator/text" "translator-client/datom" "translator-serving/text" "meta-signal-capsule-nexus/datom" ];
+          "datom" = [ "capsule-nexus-wire/datom" ];
+          "text" = [ "datom" "emission-capsule-nexus/herdr" "shared-translator/text" "translator-client/datom" "translator-serving/text" "meta-signal-capsule-nexus/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "text" ];
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -572,6 +560,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "meta-signal-capsule-nexus";
+            packageId = "meta-signal-capsule-nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "mio";
@@ -617,6 +610,11 @@ rec {
             usesDefaultFeatures = false;
             features = [ "unix" ];
           }
+          {
+            name = "translator-contract";
+            packageId = "translator-contract";
+            usesDefaultFeatures = false;
+          }
         ];
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "signal-capsule-nexus/datom" "core-meta-capsule-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" ];
@@ -649,7 +647,7 @@ rec {
       };
       "core-meta-capsule-nexus" = rec {
         crateName = "core-meta-capsule-nexus";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core-meta; };
         libName = "core_meta_capsule_nexus";
@@ -773,7 +771,7 @@ rec {
       };
       "emission-capsule-nexus" = rec {
         crateName = "emission-capsule-nexus";
-        version = "0.12.2";
+        version = "0.12.3";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/emission; };
         libName = "emission_capsule_nexus";
@@ -795,6 +793,17 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
+            name = "serde";
+            packageId = "serde";
+            optional = true;
+            features = [ "derive" ];
+          }
+          {
+            name = "serde_json";
+            packageId = "serde_json";
+            optional = true;
+          }
+          {
             name = "signal";
             packageId = "signal";
             usesDefaultFeatures = false;
@@ -804,11 +813,17 @@ rec {
             packageId = "signal-capsule-nexus";
             usesDefaultFeatures = false;
           }
+          {
+            name = "translator-contract";
+            packageId = "translator-contract";
+            usesDefaultFeatures = false;
+          }
         ];
         features = {
-          "datom" = [ "signal-capsule-nexus/datom" "dep:datom-codec" "dep:protos" ];
+          "datom" = [ "signal-capsule-nexus/datom" "translator-contract/datom" "dep:datom-codec" "dep:protos" ];
+          "herdr" = [ "dep:serde" "dep:serde_json" "translator-contract/process" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" "default" "herdr" ];
       };
       "equivalent" = rec {
         crateName = "equivalent";
@@ -1465,13 +1480,13 @@ rec {
       };
       "meta-signal-capsule-nexus" = rec {
         crateName = "meta-signal-capsule-nexus";
-        version = "2.0.2";
+        version = "2.0.3";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-capsule-nexus";
-          rev = "86857a5a096cd0f5a63f871f260b92ccd6367daf";
-          sha256 = "1z5y3rfyi0gnqb6fx4lsyswbl6av9abakizgllnxyr62p574bw4s";
+          rev = "24c08f97cadeffaf8ebd5ae6bf4c5d252301082c";
+          sha256 = "0sddb20s7xdqvyfdr2x6mv4ki5xmmf19ynx3srmmninhb7gh1g7y";
         };
         libName = "meta_signal_capsule_nexus";
         dependencies = [
@@ -1596,13 +1611,13 @@ rec {
       };
       "nexus" = rec {
         crateName = "nexus";
-        version = "0.14.0";
+        version = "0.15.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
-          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
+          rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4";
+          sha256 = "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35";
         };
         dependencies = [
           {
@@ -1662,13 +1677,13 @@ rec {
       };
       "nexus-exchange" = rec {
         crateName = "nexus-exchange";
-        version = "0.8.0";
+        version = "0.9.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
-          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
+          rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4";
+          sha256 = "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35";
         };
         libName = "nexus_exchange";
         dependencies = [
@@ -1708,13 +1723,13 @@ rec {
       };
       "nexus-querying" = rec {
         crateName = "nexus-querying";
-        version = "0.8.0";
+        version = "0.9.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
-          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
+          rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4";
+          sha256 = "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35";
         };
         libName = "nexus_querying";
         dependencies = [
@@ -1738,13 +1753,13 @@ rec {
       };
       "nexus-serving" = rec {
         crateName = "nexus-serving";
-        version = "0.9.0";
+        version = "0.10.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/nexus";
-          rev = "b2f872e57ee40cce5c94c30b157fb161fff2140c";
-          sha256 = "16krva3r06k9zylclcc6my343y6i6252flidyg7441pi564hzf70";
+          rev = "2cfaf660a2ccbdae42f45579f29d97b51b3ff0a4";
+          sha256 = "0vfynnac95qrpj2amlmsqx9l630r7025fvdnxf1ighvafrk9cn35";
         };
         libName = "nexus_serving";
         dependencies = [
@@ -2189,7 +2204,7 @@ rec {
           "triomphe-0_1" = [ "dep:triomphe-0_1" "alloc" ];
           "uuid-1" = [ "dep:uuid-1" "bytecheck?/uuid-1" ];
         };
-        resolvedDefaultFeatures = [ "alloc" "bytecheck" "default" "little_endian" "pointer_width_32" "std" "unaligned" ];
+        resolvedDefaultFeatures = [ "alloc" "bytecheck" "little_endian" "pointer_width_32" "std" "unaligned" ];
       };
       "rkyv_derive" = rec {
         crateName = "rkyv_derive";
@@ -2535,13 +2550,13 @@ rec {
       };
       "signal-capsule-nexus" = rec {
         crateName = "signal-capsule-nexus";
-        version = "5.0.0";
+        version = "5.0.1";
         edition = "2021";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-capsule-nexus";
-          rev = "52ce6a9be41ca19216d75877d9669a628407693a";
-          sha256 = "1m0mwj732mfhni7cn6h553h6rwidlgbkv2slp21y9x38qzfyysif";
+          rev = "eba1f5aed9e38104086bd4758fa6c0d65144d5fe";
+          sha256 = "0ggzsrapbvin2jrr7c3g6w6zp9a1pcsb9z4qam9g0qdk9hlqkgsy";
         };
         libName = "signal_capsule_nexus";
         dependencies = [
@@ -3048,13 +3063,14 @@ rec {
       };
       "translator" = rec {
         crateName = "translator";
-        version = "0.9.0";
+        version = "0.11.0";
         edition = "2021";
+        crateBin = [];
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "6b01be2eb78e46729713402af86c01f79ad037b5";
-          sha256 = "18bdlj2n4wy8p4frvrq1g4vp68gf5fmlb68nhnvxcqxr5vx0bwij";
+          rev = "834a40c484ebb35977ccfcac282afa8b8013a536";
+          sha256 = "1q1may7bjvy1f8sp34z8qqgy9wj3rmbb5lhi8d13h3j29vnn0689";
         };
         dependencies = [
           {
@@ -3105,13 +3121,13 @@ rec {
       };
       "translator-client" = rec {
         crateName = "translator-client";
-        version = "0.6.0";
+        version = "0.7.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7";
-          sha256 = "0ypkszlc9mmibjjpbqxklrc8fzw07bp511nqw20hdj53grc0pyc7";
+          rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6";
+          sha256 = "1igf7vkm3dj78s9nyn7bsx0ixzbx9v2hpxlp1i77dr33dpax9js5";
         };
         libName = "translator_client";
         dependencies = [
@@ -3154,15 +3170,62 @@ rec {
         };
         resolvedDefaultFeatures = [ "datom" ];
       };
-      "translator-serving" = rec {
-        crateName = "translator-serving";
-        version = "0.8.0";
+      "translator-contract" = rec {
+        crateName = "translator-contract";
+        version = "0.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "ac9fc9bfb73a2e281adb31ab563632f7391068d7";
-          sha256 = "0ypkszlc9mmibjjpbqxklrc8fzw07bp511nqw20hdj53grc0pyc7";
+          rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6";
+          sha256 = "1igf7vkm3dj78s9nyn7bsx0ixzbx9v2hpxlp1i77dr33dpax9js5";
+        };
+        libName = "translator_contract";
+        dependencies = [
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+            optional = true;
+          }
+          {
+            name = "nix";
+            packageId = "nix";
+            optional = true;
+            features = [ "fs" "poll" "process" "signal" ];
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "rustix";
+            packageId = "rustix";
+            optional = true;
+            features = [ "process" ];
+          }
+        ];
+        features = {
+          "datom" = [ "dep:datom-codec" "dep:protos" ];
+          "process" = [ "dep:nix" "dep:rustix" ];
+        };
+        resolvedDefaultFeatures = [ "datom" "default" "process" ];
+      };
+      "translator-serving" = rec {
+        crateName = "translator-serving";
+        version = "0.9.3";
+        edition = "2024";
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/translator";
+          rev = "c0bc2a8beb6fe00228f9ad7e40a63a95b875c0a6";
+          sha256 = "1igf7vkm3dj78s9nyn7bsx0ixzbx9v2hpxlp1i77dr33dpax9js5";
         };
         libName = "translator_serving";
         dependencies = [
@@ -3225,6 +3288,10 @@ rec {
             usesDefaultFeatures = false;
             features = [ "unix" ];
           }
+          {
+            name = "translator-contract";
+            packageId = "translator-contract";
+          }
         ];
         devDependencies = [
           {
@@ -3235,7 +3302,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" "shared-translator/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" "shared-translator/datom" "translator-contract/datom" ];
           "text" = [ "datom" "shared-translator/text" ];
         };
         resolvedDefaultFeatures = [ "datom" "text" ];

@@ -1,6 +1,30 @@
 #[path = "generated/emission.rs"]
 mod generated;
-pub use generated::*;
+pub use generated::{
+    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, ExternalOutcome, Herdr, HerdrCall,
+    Keys_Data, Outcome, PaneListing, PaneObservation, TabId, TerminalId, Timeout, Verb,
+    WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel, WorkspaceListing,
+};
+
+#[cfg(feature = "herdr")]
+extern crate self as emission_capsule_nexus;
+#[cfg(feature = "herdr")]
+#[path = "generated/argument.rs"]
+mod argument;
+#[cfg(feature = "herdr")]
+mod herdr;
+
+/// Ethos Zero 36 generates the carrier's associated outcome, but no dispatch body.
+#[cfg(feature = "herdr")]
+impl translator_contract::Emittable for Emission {
+    type Outcome = Outcome;
+
+    fn emit(&self) -> Outcome {
+        match self {
+            Self::HerdrCall(call) => Outcome::ExternalOutcome(call.emit()),
+        }
+    }
+}
 
 
 const MANAGED_WORKSPACE_PREFIX: &str = "capsule-nexus-v0:";

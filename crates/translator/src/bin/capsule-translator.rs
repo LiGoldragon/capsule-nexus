@@ -1,8 +1,6 @@
 use capsule_nexus_translator::CapsuleTranslator;
-use translator_serving::{BootstrapReading, TranslatorBootstrap, TranslatorServing};
+use translator_serving::{TranslatorError, TranslatorRunning};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bootstrap = TranslatorBootstrap::read_standard_input()?;
-    CapsuleTranslator.serve(&bootstrap)?;
-    Ok(())
+fn main() -> Result<(), TranslatorError> {
+    match TranslatorRunning::run(CapsuleTranslator)? {}
 }

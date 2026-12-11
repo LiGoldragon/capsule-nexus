@@ -1180,11 +1180,11 @@ fn join_listings(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadyCoreConfiguration {
     /// The herdr every emission calls.
-    pub herdr: emission_capsule_nexus::Program,
+    pub herdr: translator_contract::Program,
     /// How long one herdr call may run, a start apart.
     pub call_timeout: Duration,
     /// The bytes of output kept of one herdr call.
-    pub output_limit: emission_capsule_nexus::OutputLimit,
+    pub output_limit: translator_contract::OutputLimit,
     pub polling: Duration,
     pub start_timeout: Duration,
     pub frame_capacity_bytes: usize,
@@ -1204,9 +1204,9 @@ impl BindingHerdr for ReadyCoreConfiguration {
             _ => i64::try_from(self.call_timeout.as_millis()).expect("validated i64 millisecond timeout"),
         };
         emission_capsule_nexus::HerdrCall {
-            execution: emission_capsule_nexus::Execution {
-                program: self.herdr.clone(),
-                timeout: emission_capsule_nexus::Timeout(milliseconds),
+            program: self.herdr.clone(),
+            bounds: translator_contract::Bounds {
+                timeout: translator_contract::Timeout(milliseconds),
                 output_limit: self.output_limit,
             },
             herdr,
@@ -1217,9 +1217,9 @@ impl BindingHerdr for ReadyCoreConfiguration {
 #[derive(Clone, Default)]
 struct PartialConfiguration {
     text_budget: Option<meta_signal_capsule_nexus::BudgetValue>,
-    herdr: Option<emission_capsule_nexus::Program>,
+    herdr: Option<translator_contract::Program>,
     call_timeout: Option<Duration>,
-    output_limit: Option<emission_capsule_nexus::OutputLimit>,
+    output_limit: Option<translator_contract::OutputLimit>,
     polling: Option<Duration>,
     start_timeout: Option<Duration>,
     frame_capacity_bytes: Option<usize>,
@@ -1306,7 +1306,7 @@ impl ConfigurationStore {
             meta_signal_capsule_nexus::Set::HerdrPath(value) => (
                 SettingName::HerdrPath,
                 std::path::Path::new(&value.0).is_absolute().then(|| {
-                    candidate.herdr = Some(emission_capsule_nexus::Program(value.0));
+                    candidate.herdr = Some(translator_contract::Program(value.0));
                 })
                 .is_some(),
             ),
@@ -1322,7 +1322,7 @@ impl ConfigurationStore {
                     .ok()
                     .filter(|limit| *limit > 0)
                     .map(|_| {
-                        candidate.output_limit = Some(emission_capsule_nexus::OutputLimit(value.0));
+                        candidate.output_limit = Some(translator_contract::OutputLimit(value.0));
                     })
                     .is_some(),
             ),
@@ -1818,9 +1818,9 @@ mod tests {
 
     fn test_configuration() -> Arc<ReadyCoreConfiguration> {
         Arc::new(ReadyCoreConfiguration {
-            herdr: emission_capsule_nexus::Program("/test/herdr".into()),
+            herdr: translator_contract::Program("/test/herdr".into()),
             call_timeout: Duration::from_millis(15),
-            output_limit: emission_capsule_nexus::OutputLimit(4096),
+            output_limit: translator_contract::OutputLimit(4096),
             polling: Duration::from_millis(10),
             start_timeout: Duration::from_millis(20),
             frame_capacity_bytes: 4096,
@@ -1833,13 +1833,12 @@ mod tests {
         use emission_capsule_nexus::{AgentStart_Data, Timeout, Verb};
         let configuration = test_configuration();
         let listed = configuration.bind(emission_capsule_nexus::Herdr { session: signal_capsule_nexus::Session("main".into()), verb: Verb::PaneList });
-        assert_eq!(listed.execution.program, emission_capsule_nexus::Program("/test/herdr".into()));
+        assert_eq!(listed.program, translator_contract::Program("/test/herdr".into()));
         assert_eq!(
-            listed.execution,
-            emission_capsule_nexus::Execution {
-                program: configuration.herdr.clone(),
-                timeout: emission_capsule_nexus::Timeout(15),
-                output_limit: emission_capsule_nexus::OutputLimit(4096),
+            listed.bounds,
+            translator_contract::Bounds {
+                timeout: translator_contract::Timeout(15),
+                output_limit: translator_contract::OutputLimit(4096),
             }
         );
         let started = configuration.bind(emission_capsule_nexus::Herdr {
@@ -1855,7 +1854,7 @@ mod tests {
                 timeout: Timeout(27),
             }),
         });
-        assert_eq!(started.execution.timeout, emission_capsule_nexus::Timeout(27),
+        assert_eq!(started.bounds.timeout, translator_contract::Timeout(27),
             "the process deadline is the same value the Start will pass to Herdr");
     }
 

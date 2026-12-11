@@ -6,7 +6,10 @@ wire types. The pure core owns the pane Matrix and outcome transitions; the
 translator owns Datom, JSON, and process execution.
 
 `crates/emission/ethos/emission.ethos` is an Emission root: the herdr call
-together with the execution settings the Nexus supplied, and the outcome the translator observed.
+with the shared contract’s `Program` and `Bounds`, and the outcome the translator observed.
+The daemon binds those settings at the emission socket. Only the translator
+enables the Herdr interpreter; it emits a bounded `ProcessCall` with null
+standard input. The shared adapter serves Capsule’s ordinary and meta calls.
 
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the

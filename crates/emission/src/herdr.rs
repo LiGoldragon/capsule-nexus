@@ -1,129 +1,72 @@
-//! The Capsule Nexus translator: stateless forwarding and Herdr execution.
+//! The herdr call: the one function of the Capsule's one emission.
+//!
+//! An emission is the herdr command line as a typed value, with the herdr the
+//! Nexus is configured with and the bounds the call runs within. Emitting it
+//! turns it into its call, through the library, and what returned into its
+//! outcome. The words here are herdr's own: its arguments, and the JSON it
+//! answers with.
 
-use crate::generated::argument::{Arguable, ListArgument, PaneCloseArgument};
-use crate::runner::{self, Captured};
-use capsule_nexus_wire::CapsuleNexus;
-#[cfg(feature = "text")]
-use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload};
-use emission_capsule_nexus::{
-    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, Emittable, Execution,
-    ExternalOutcome, HerdrCall, Keys_Data, Outcome, PaneListing, TabId, TerminalId, Verb,
-    WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel, WorkspaceListing,
+use crate::argument::{Arguable, ListArgument, PaneCloseArgument};
+use crate::{
+    AgentListing, AgentPrompt_Data, AgentStart_Data, ExternalOutcome, HerdrCall,
+    PaneListing, Keys_Data, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId,
+    WorkspaceLabel, WorkspaceListing,
 };
 use serde::Deserialize;
-#[cfg(feature = "text")]
-use shared_translator::Caller;
 use signal_capsule_nexus::{
     AgentKind, ErrorCode, Executable, ExitStatus, Message, Pane, PaneId, Refusal, Session, State,
 };
 use std::collections::HashSet;
-use std::ffi::OsString;
-use std::path::Path;
-use std::time::{Duration, Instant};
-use translator_serving::{EmissionAnswering, Translator};
-#[cfg(feature = "text")]
-use translator_serving::{MetaTranslating, NexusFailure, PublicTranslating};
+use translator_contract::{Argument, Arguments, Emittable, ProcessCall, ProcessOutcome, Returned, StandardInput};
 
-/// The Capsule translator keeps no settings.
-pub struct CapsuleTranslator;
+/// One typed herdr call: the command line the emission is, and what the
+/// translator observed of it.
+impl Emittable for HerdrCall {
+    type Outcome = <Self as crate::generated::Emitted>::Outcome;
 
-impl Translator for CapsuleTranslator {
-    type Component = CapsuleNexus;
-}
-
-#[cfg(feature = "text")]
-impl PublicTranslating for CapsuleTranslator {
-    type PublicInput = signal_capsule_nexus::Input;
-    type PublicOutput = signal_capsule_nexus::Output;
-    type PublicCall = public_call::Input;
-    type PublicResponse = public_call::Output;
-    fn public_call(caller: Caller, input: Self::PublicInput) -> Self::PublicCall {
-        public_call::Input::Call(public_call::Call_Data {
-            caller,
-            public_input: public_payload::Input(input),
-        })
-    }
-    fn public_answered(response: Self::PublicResponse) -> Result<Self::PublicOutput, NexusFailure> {
-        match response {
-            public_call::Output::Answered(output) => Ok(output.0),
-            public_call::Output::Failed(message) => Err(NexusFailure(message)),
-        }
-    }
-}
-
-#[cfg(feature = "text")]
-impl MetaTranslating for CapsuleTranslator {
-    type MetaInput = meta_signal_capsule_nexus::Input;
-    type MetaOutput = meta_signal_capsule_nexus::Output;
-    type MetaCall = meta_call::Input;
-    type MetaResponse = meta_call::Output;
-    fn meta_call(caller: Caller, input: Self::MetaInput) -> Self::MetaCall {
-        let meta_signal_capsule_nexus::Input::Configure(setting) = input;
-        meta_call::Input::Call(meta_call::Call_Data {
-            caller,
-            meta_input: meta_payload::Input(core_meta_capsule_nexus::Input::Configure(setting)),
-        })
-    }
-    fn meta_answered(response: Self::MetaResponse) -> Result<Self::MetaOutput, NexusFailure> {
-        match response {
-            meta_call::Output::Answered(output) => Ok(match output.0 {
-                core_meta_capsule_nexus::Output::Configured(configured) => {
-                    meta_signal_capsule_nexus::Output::Configured(
-                        meta_signal_capsule_nexus::Configured_Data {
-                            set: configured.set,
-                            keeper: configured.keeper,
-                            readiness: configured.readiness,
-                        },
-                    )
-                }
-                core_meta_capsule_nexus::Output::ConfigureRefused(refusal) => {
-                    meta_signal_capsule_nexus::Output::ConfigureRefused(refusal)
-                }
-            }),
-            meta_call::Output::Failed(message) => Err(NexusFailure(message)),
-        }
-    }
-}
-
-impl EmissionAnswering for CapsuleTranslator {
-    type Emission = Emission;
-    type Outcome = Outcome;
-    fn emitted(&self, emission: Self::Emission) -> Self::Outcome {
-        let Emission::HerdrCall(call) = emission;
-        Outcome::ExternalOutcome(call.emit(self))
-    }
-}
-
-impl Emittable<CapsuleTranslator> for HerdrCall {
-    fn emit(&self, _translator: &CapsuleTranslator) -> ExternalOutcome {
+    fn emit(&self) -> ExternalOutcome {
         match &self.herdr.verb {
-            Verb::WorkspaceCreate(command) => {
-                execute_command(&self.execution, &self.herdr.session, command)
-            }
-            Verb::WorkspaceList => execute_command(
-                &self.execution,
-                &self.herdr.session,
-                &ListArgument::Workspace,
-            ),
-            Verb::AgentStart(command) => {
-                execute_command(&self.execution, &self.herdr.session, command)
-            }
-            Verb::AgentPrompt(command) => {
-                execute_command(&self.execution, &self.herdr.session, command)
-            }
-            Verb::Keys(command) => execute_command(&self.execution, &self.herdr.session, command),
-            Verb::PaneClose(pane_id) => execute_command(
-                &self.execution,
-                &self.herdr.session,
-                &PaneCloseArgument(pane_id.clone()),
-            ),
-            Verb::PaneList => {
-                execute_command(&self.execution, &self.herdr.session, &ListArgument::Pane)
-            }
-            Verb::AgentList => {
-                execute_command(&self.execution, &self.herdr.session, &ListArgument::Agent)
-            }
+            Verb::WorkspaceCreate(command) => self.commanded(command),
+            Verb::WorkspaceList => self.commanded(&ListArgument::Workspace),
+            Verb::AgentStart(command) => self.commanded(command),
+            Verb::AgentPrompt(command) => self.commanded(command),
+            Verb::Keys(command) => self.commanded(command),
+            Verb::PaneClose(pane_id) => self.commanded(&PaneCloseArgument(pane_id.clone())),
+            Verb::PaneList => self.commanded(&ListArgument::Pane),
+            Verb::AgentList => self.commanded(&ListArgument::Agent),
         }
+    }
+}
+
+/// The one path every herdr command takes: its arguments after the one
+/// session prefix, called on the emission's herdr within the emission's
+/// bounds, and what returned decoded by the same command.
+trait Commanding {
+    fn commanded<Command: ExternalCommand>(&self, command: &Command) -> ExternalOutcome;
+}
+
+impl Commanding for HerdrCall {
+    fn commanded<Command: ExternalCommand>(&self, command: &Command) -> ExternalOutcome {
+        let mut arguments = vec!["--session".to_owned(), self.herdr.session.0.clone()];
+        arguments.extend(command.arguments());
+        let call = ProcessCall {
+            program: self.program.clone(),
+            arguments: Arguments(arguments.into_iter().map(Argument).collect()),
+            standard_input: StandardInput::Null,
+            bounds: self.bounds.clone(),
+        };
+        let returned = match call.emit() {
+            ProcessOutcome::Returned(returned) => returned,
+            failure => {
+                eprintln!("herdr client execution failed: {failure:?}");
+                // A process failure is not an observation made by herdr.
+                return ExternalOutcome::Uncertain;
+            }
+        };
+        if !returned.status.success() {
+            return refusal_or_uncertain(&returned, command.response_id());
+        }
+        command.decode_success(&returned.stdout, &self.herdr.session)
     }
 }
 
@@ -135,7 +78,7 @@ impl Arguable for WorkspaceCreate_Data {
             "--cwd".into(),
             self.root.0.clone(),
             "--label".into(),
-            emission_capsule_nexus::managed_workspace_label(&self.creation_id).0,
+            crate::managed_workspace_label(&self.creation_id).0,
         ];
         for variable in &self.variable_vector {
             arguments.push("--env".into());
@@ -219,30 +162,6 @@ trait ExternalCommand: Arguable {
     fn decode_success(&self, stdout: &[u8], session: &Session) -> ExternalOutcome;
 }
 
-fn execute_command<T: ExternalCommand>(execution: &Execution, session: &Session, command: &T) -> ExternalOutcome {
-    let Ok(milliseconds) = u64::try_from(execution.timeout.0) else { return ExternalOutcome::Uncertain };
-    let Ok(output_limit) = usize::try_from(execution.output_limit.0) else { return ExternalOutcome::Uncertain };
-    if milliseconds == 0 || output_limit == 0 {
-        return ExternalOutcome::Uncertain;
-    }
-    let Some(deadline) = Instant::now().checked_add(Duration::from_millis(milliseconds)) else {
-        return ExternalOutcome::Uncertain;
-    };
-    let mut arguments = vec![OsString::from("--session"), OsString::from(&session.0)];
-    arguments.extend(command.arguments().into_iter().map(OsString::from));
-    let captured = match runner::run(Path::new(&execution.program.0), &arguments, deadline, output_limit) {
-        Ok(captured) => captured,
-        Err(error) => {
-            eprintln!("herdr client execution failed: {error}");
-            return ExternalOutcome::Uncertain;
-        }
-    };
-    if !captured.status.success() {
-        return refusal_or_uncertain(&captured, command.response_id());
-    }
-    command.decode_success(&captured.stdout, session)
-}
-
 impl ExternalCommand for WorkspaceCreate_Data {
     fn response_id(&self) -> &'static str { "cli:workspace:create" }
     fn decode_success(&self, stdout: &[u8], session: &Session) -> ExternalOutcome {
@@ -300,16 +219,16 @@ impl ExternalCommand for ListArgument {
     }
 }
 
-fn refusal_or_uncertain(captured: &Captured, expected_id: &str) -> ExternalOutcome {
+fn refusal_or_uncertain(returned: &Returned, expected_id: &str) -> ExternalOutcome {
     // Herdr's failure contract is one JSON envelope on stderr. Stdout is the
     // success channel and is never tried as a fallback failure language.
-    let envelope = serde_json::from_slice::<ErrorEnvelope>(&captured.stderr);
+    let envelope = serde_json::from_slice::<ErrorEnvelope>(&returned.stderr);
     let Ok(envelope) = envelope else {
         eprintln!(
             "herdr refusal was not its stderr JSON contract (status={:?}, stdout_bytes={}, stderr_bytes={})",
-            captured.status.code(),
-            captured.stdout.len(),
-            captured.stderr.len(),
+            returned.status.code(),
+            returned.stdout.len(),
+            returned.stderr.len(),
         );
         return ExternalOutcome::Uncertain;
     };
@@ -318,7 +237,7 @@ fn refusal_or_uncertain(captured: &Captured, expected_id: &str) -> ExternalOutco
     }
     ExternalOutcome::Refused(Refusal {
         error_code: ErrorCode(envelope.error.code),
-        exit_status_option: captured
+        exit_status_option: returned
             .status
             .code()
             .map(|code| ExitStatus(i64::from(code))),
@@ -619,101 +538,10 @@ fn agent_kind(kind: &AgentKind) -> &'static str {
     }
 }
 
-
-#[cfg(all(test, feature = "text"))]
+#[cfg(test)]
 mod tests {
-    const MAXIMUM_SIGNAL_BYTES: usize = signal::MAXIMUM_SIGNAL_BYTES;
     use super::*;
-    use shared_translator::placement::Place;
     use std::collections::HashMap;
-    use std::os::unix::net::UnixStream;
-    use translator_serving::{Connection, ConnectionServing, Endpoint, ValidTextBudget};
-
-    fn place(runtime: &str) -> Place {
-        Place {
-            place_name: shared_translator::placement::PlaceName("test".into()),
-            runtime: shared_translator::placement::Runtime(runtime.into()),
-            state: shared_translator::placement::State(runtime.into()),
-        }
-    }
-
-    fn admission() -> nexus_exchange::ValidAdmission {
-        nexus_exchange::ValidAdmission {
-            deadline: Duration::from_secs(1),
-            frame_capacity: MAXIMUM_SIGNAL_BYTES,
-            retry_delay: Duration::from_millis(5),
-        }
-    }
-
-    /// Serves one request, unpaired, as the translator socket `endpoint`.
-    fn serve(
-        stream: &mut UnixStream,
-        translator: &CapsuleTranslator,
-        place: &Place,
-        endpoint: Endpoint,
-    ) {
-        Connection {
-            translator,
-            place,
-            endpoint,
-            admission: admission(),
-            budget: ValidTextBudget::MAXIMUM,
-        }
-        .serve(stream)
-        .expect("isolated request served");
-    }
-
-    fn meta_request(translator: &CapsuleTranslator, text: &str) -> crate::transport::Frame {
-        use crate::transport::{Frame, LaneReading, LaneWriting};
-        use crate::transport::{Kind, Lane};
-        let (mut client, mut server) = UnixStream::pair().expect("socket pair");
-        LaneWriting::write_lane_frame(
-            &mut client,
-            &Frame {
-                lane: Lane::MetaText,
-                kind: Kind::Request,
-                payload: text.as_bytes().to_vec(),
-            },
-            MAXIMUM_SIGNAL_BYTES,
-        )
-        .expect("request frame");
-        serve(&mut server, translator, &place("/tmp"), Endpoint::Meta);
-        LaneReading::read_lane_frame(&mut client, MAXIMUM_SIGNAL_BYTES).expect("response frame")
-    }
-
-    #[test]
-    fn meta_lane_is_rejected_on_the_public_endpoint() {
-        use crate::transport::{Frame, LaneReading, LaneWriting};
-        use crate::transport::{Kind, Lane};
-        let (mut client, mut server) = UnixStream::pair().expect("socket pair");
-        LaneWriting::write_lane_frame(
-            &mut client,
-            &Frame {
-                lane: Lane::MetaText,
-                kind: Kind::Request,
-                payload: b"Configure.HerdrPath./bin/true".to_vec(),
-            },
-            MAXIMUM_SIGNAL_BYTES,
-        )
-        .expect("request frame");
-        serve(
-            &mut server,
-            &CapsuleTranslator,
-            &place("/tmp"),
-            Endpoint::Public,
-        );
-        assert_eq!(
-            LaneReading::read_lane_frame(&mut client, MAXIMUM_SIGNAL_BYTES)
-                .expect("response")
-                .kind,
-            Kind::Failed
-        );
-    }
-
-    #[test]
-    fn malformed_meta_text_fails_only_its_exchange() {
-        assert_eq!(meta_request(&CapsuleTranslator, "Configure.").kind, crate::transport::Kind::Failed);
-    }
 
     fn pane(id: &str, status: &str) -> String {
         format!(
@@ -808,5 +636,4 @@ mod tests {
             ExternalOutcome::Started(State::Idle)
         );
     }
-
 }

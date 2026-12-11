@@ -1,12 +1,16 @@
-//! The Capsule Nexus's translator: the herdr calls it
-//! makes for the Nexus, the bodies it writes for the serving every
-//! translator shares (`translator-serving`), and its CLIs on the client end
-//! (`translator-client`).
+//! The shared translator serves Capsule's two calls and its native emission.
+use capsule_nexus_wire::CapsuleNexus;
+use translator_serving::Translator;
 
-pub mod runner;
-pub mod server;
-pub mod generated {
-    pub mod argument;
+pub struct CapsuleTranslator;
+
+impl Translator for CapsuleTranslator {
+    type Component = CapsuleNexus;
 }
-pub use nexus_exchange::lane as transport;
-pub use server::CapsuleTranslator;
+
+#[cfg(feature = "text")]
+impl translator_serving::Translating for CapsuleTranslator {
+    type PublicCall = capsule_nexus_wire::public_call::Input;
+    type MetaCall = capsule_nexus_wire::meta_call::Input;
+    type Emission = emission_capsule_nexus::Emission;
+}
