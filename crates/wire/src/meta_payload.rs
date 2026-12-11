@@ -21,3 +21,8 @@ pub struct Input(pub core_meta_capsule_nexus::Input);
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 pub struct Output(pub core_meta_capsule_nexus::Output);
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(2219376303119334442i64),
+    &[::core_meta_capsule_nexus::DIGEST],
+);

@@ -7,14 +7,12 @@ pub use generated::{
 };
 
 #[cfg(feature = "herdr")]
-extern crate self as emission_capsule_nexus;
-#[cfg(feature = "herdr")]
 #[path = "generated/argument.rs"]
 mod argument;
 #[cfg(feature = "herdr")]
 mod herdr;
 
-/// Ethos Zero 36 generates the carrier's associated outcome, but no dispatch body.
+/// Ethos Zero generates the carrier's associated outcome, but no dispatch body.
 #[cfg(feature = "herdr")]
 impl translator_contract::Emittable for Emission {
     type Outcome = Outcome;

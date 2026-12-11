@@ -1,5 +1,24 @@
 # Upgrades
 
+## 0.12.8 — generated public and meta greetings
+
+**Move all binary peers together.** Both sockets now greet with the digest
+Ethos Zero 41 emits for the call declaration and its imported wire types.
+The public call covers the ordinary contract through its payload. The meta
+call covers core-meta, which in turn covers the public meta and ordinary
+contracts. Both calls include the shared translator namespace.
+
+A 0.12.7 binary peer and a 0.12.8 daemon (or the reverse) do not greet.
+Build the daemon, translator, CLIs and any outside binary caller with the
+matching contracts. Ordinary is 6.0.0; meta is 4.0.0. The release uses
+Signal 16.0.0 (`f8483cd`), Nexus `7708f8f`, translator root `ec49803`
+and translator-contract, serving and client together from `2d7f0e5`.
+The public greeting is `3954104776897008619`; the meta greeting is
+`-4411439462134814759`. Payload and frame layouts do not change; there is
+no Matrix migration. The packaged launcher
+also adopts the shared serving API: TERM or INT stops the pair cleanly;
+an unexpected child exit remains a failure.
+
 ## 0.12.7 — restart a stopped pair in the same place
 
 After TERM or KILL, the pair can reopen its stale sockets without anyone

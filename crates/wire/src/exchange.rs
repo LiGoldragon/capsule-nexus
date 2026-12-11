@@ -3,64 +3,12 @@
 //!
 //! The query of every exchange is the Call with its Caller:
 //! `public_call::Input` on the public socket, `meta_call::Input` on the meta
-//! socket. Each greets with the digest of its call file and of the payload
-//! contract it carries, so a change of either is a different greeting.
+//! socket. Each greets with its generated digest, which covers its
+//! call declaration and the wire types it imports, transitively.
 
 use crate::{meta_call, meta_payload, public_call, public_payload};
 use shared_translator::Caller;
-use signal::Contracted;
 use translator_contract::{Answered, Enveloping, NexusFailure};
-
-/// The authored source of the public call file.
-pub const PUBLIC_CALL_ETHOS: &str = include_str!("../ethos/public-call.ethos");
-
-/// The authored source of the meta call file.
-pub const META_CALL_ETHOS: &str = include_str!("../ethos/meta-call.ethos");
-
-/// A call file followed by the source of the payload contract it carries, as
-/// one text.
-const fn joined<const LENGTH: usize>(call: &str, payload: &str) -> [u8; LENGTH] {
-    let (call, payload) = (call.as_bytes(), payload.as_bytes());
-    assert!(call.len() + payload.len() == LENGTH);
-    let mut text = [0; LENGTH];
-    let mut index = 0;
-    while index < call.len() {
-        text[index] = call[index];
-        index += 1;
-    }
-    while index < LENGTH {
-        text[index] = payload[index - call.len()];
-        index += 1;
-    }
-    text
-}
-
-/// The source of a call's contract: its call file, then the source of the
-/// contract of the payload it carries.
-macro_rules! carrying {
-    ($call:expr, $payload:ty) => {{
-        const CALL: &str = $call;
-        const PAYLOAD: &str = <$payload as Contracted>::CONTRACT_SOURCE;
-        const TEXT: [u8; CALL.len() + PAYLOAD.len()] = joined(CALL, PAYLOAD);
-        match core::str::from_utf8(&TEXT) {
-            Ok(source) => source,
-            Err(_) => panic!("two sources joined are text"),
-        }
-    }};
-}
-
-/// The public socket greets with the digest of the public call file and the
-/// ordinary contract it carries.
-impl Contracted for crate::public_call::Input {
-    const CONTRACT_SOURCE: &'static str = carrying!(PUBLIC_CALL_ETHOS, signal_capsule_nexus::Input);
-}
-
-/// The meta socket greets with the digest of the meta call file and the
-/// core-meta contract it carries.
-impl Contracted for crate::meta_call::Input {
-    const CONTRACT_SOURCE: &'static str =
-        carrying!(META_CALL_ETHOS, core_meta_capsule_nexus::Input);
-}
 
 impl Enveloping for public_call::Input {
     type Caller = Caller;
@@ -158,43 +106,85 @@ impl Answered for meta_call::Output {
 mod tests {
     use super::*;
 
+    use signal::{ContractDigest, Contracted, Handshake, HandshakeReceipt};
+
+    /// Pin the canonical declarations separately from their dependencies.
+    /// Each call must carry both the caller namespace and its own payload
+    /// Library; simply hashing the call, or omitting the local edge, fails.
     #[test]
-    fn the_two_call_contracts_greet_with_different_digests() {
-        assert_ne!(
-            crate::public_call::Input::contract_digest(),
-            crate::meta_call::Input::contract_digest()
+    fn each_greeting_covers_its_payload_and_shared_caller() {
+        let public_payload = Handshake::composed(
+            ContractDigest(4_106_101_233_167_937_532),
+            &[signal_capsule_nexus::DIGEST],
+        );
+        let meta_payload = Handshake::composed(
+            ContractDigest(2_219_376_303_119_334_442),
+            &[core_meta_capsule_nexus::DIGEST],
+        );
+        assert_eq!(
+            public_call::Input::greeting().contract_digest,
+            Handshake::composed(
+                ContractDigest(7_904_873_551_707_240_705),
+                &[shared_translator::DIGEST, public_payload],
+            ),
+        );
+        assert_eq!(
+            meta_call::Input::greeting().contract_digest,
+            Handshake::composed(
+                ContractDigest(3_475_265_970_682_560_733),
+                &[shared_translator::DIGEST, meta_payload],
+            ),
         );
     }
 
-    /// One rule for both sockets: the greeting is the digest of the call
-    /// file and the payload contract it carries.
+    /// These two values identify the 0.12.8 wire to outside clients.
     #[test]
-    fn each_greeting_is_the_digest_of_its_call_file_and_the_payload_contract_it_carries() {
-        use signal::Handshake;
+    fn both_sockets_greet_the_release_peer() {
+        let public = Handshake {
+            contract_digest: ContractDigest(3_954_104_776_897_008_619),
+        };
+        let meta = Handshake {
+            contract_digest: ContractDigest(-4_411_439_462_134_814_759),
+        };
         assert_eq!(
-            crate::public_call::Input::greeting(),
-            Handshake::of_source(&[PUBLIC_CALL_ETHOS, signal_capsule_nexus::ETHOS].concat())
+            public_call::Input::receipt(&public),
+            HandshakeReceipt::Greeted(public.contract_digest)
         );
         assert_eq!(
-            crate::meta_call::Input::greeting(),
-            Handshake::of_source(&[META_CALL_ETHOS, core_meta_capsule_nexus::ETHOS].concat())
+            meta_call::Input::receipt(&meta),
+            HandshakeReceipt::Greeted(meta.contract_digest)
         );
     }
 
-    /// 0.12.5 greeted with the digest of the call file alone, and both call
-    /// files are as they were then. Its greetings are not this release's: the
-    /// meta greeting, whose payload contract changed, and the ordinary one,
-    /// whose contract did not, by the same rule.
+    /// A peer on 0.12.7 greeted with the hash of the call source followed
+    /// by its payload source. The new receiver returns its own digest to that old peer.
     #[test]
-    fn the_greetings_of_the_predecessor_are_not_this_releases() {
-        use signal::Handshake;
-        assert_ne!(
-            crate::meta_call::Input::greeting(),
-            Handshake::of_source(META_CALL_ETHOS)
+    fn both_sockets_refuse_the_predecessor_with_the_current_digest() {
+        let old_public = Handshake {
+            contract_digest: ContractDigest(-3_834_438_704_498_051_349),
+        };
+        let old_meta = Handshake {
+            contract_digest: ContractDigest(-7_142_917_348_224_538_747),
+        };
+        assert_eq!(
+            public_call::Input::receipt(&old_public),
+            HandshakeReceipt::ContractMismatch(public_call::DIGEST)
         );
-        assert_ne!(
-            crate::public_call::Input::greeting(),
-            Handshake::of_source(PUBLIC_CALL_ETHOS)
+        assert_eq!(
+            meta_call::Input::receipt(&old_meta),
+            HandshakeReceipt::ContractMismatch(meta_call::DIGEST)
+        );
+    }
+
+    #[test]
+    fn neither_socket_accepts_the_others_greeting() {
+        assert_eq!(
+            public_call::Input::receipt(&meta_call::Input::greeting()),
+            HandshakeReceipt::ContractMismatch(public_call::DIGEST)
+        );
+        assert_eq!(
+            meta_call::Input::receipt(&public_call::Input::greeting()),
+            HandshakeReceipt::ContractMismatch(meta_call::DIGEST)
         );
     }
 

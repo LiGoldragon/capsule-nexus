@@ -66,3 +66,8 @@ pub enum Outcome {
     Closed(signal_capsule_nexus::Outcome),
     Listed(signal_capsule_nexus::Outcome),
 }
+#[rustfmt::skip]
+pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+    ::signal::ContractDigest(2276910864942250624i64),
+    &[::signal_capsule_nexus::DIGEST],
+);

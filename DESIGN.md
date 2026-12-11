@@ -144,11 +144,18 @@ Successful Herdr JSON is decoded only from stdout. A nonzero process result is
 decoded only from Herdr's documented stderr error envelope, with no fallback
 between the channels. The Herdr interpreter emits the shared contract’s bounded `ProcessCall` with
 `StandardInput::Null`. It captures stdout and stderr within one output limit.
-Ethos Zero 36 generates the carrier’s associated outcome but no body for the
+Ethos Zero generates the carrier’s associated outcome but no body for the
 root dispatch. The one handwritten arm wraps the carrier’s observed outcome. `Subscribe` is routed once into its
 dedicated stream, one exchange on the Nexus; it has no parallel one-shot fallback.
 
-Every authored Ethos contract has its own deterministic generated-file check.
+Ethos Zero generates one crate’s declarations together. A call’s digest
+therefore reaches its payload through the local Rust module; the generated
+payload in turn incorporates its external contract. The argument Library
+names its four native command carriers at `:crate:`: these types belong to
+the local Emission, not an imported Signal or Library. They are not extra
+wire-digest edges.
+
+Every authored Ethos contract has its own generated-file comparison.
 The aggregate `generated` check depends on all of those checks; it does not
 stand in for any individual comparison.
 

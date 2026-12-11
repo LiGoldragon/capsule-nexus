@@ -100,28 +100,46 @@
           );
             package = (workspaces.${pkgs.stdenv.hostPlatform.system}).packages.default;
             generator = ethos-zero.packages.${pkgs.stdenv.hostPlatform.system}.default;
-            contract =
-              { name, declaration, committed }:
-              pkgs.runCommand "herdr-${name}-generated"
-                (
-                  {
-                    inherit generator declaration committed;
-                    configuration = ./checks/configuration;
-                  }
-                )
-                (builtins.readFile ./checks/generated-contract.sh);
-            contracts = {
-              operation-generated = { name = "operation"; declaration = ./ethos/operation.ethos; committed = ./crates/core/src/generated/operation.rs; };
-              memory-generated = { name = "memory"; declaration = ./ethos/memory.ethos; committed = ./crates/core/src/generated/memory.rs; };
-              emission-generated = { name = "emission"; declaration = ./crates/emission/ethos/emission.ethos; committed = ./crates/emission/src/generated/emission.rs; };
-              argument-generated = { name = "argument"; declaration = ./ethos/argument.ethos; committed = ./crates/emission/src/generated/argument.rs; };
-              public-call-generated = { name = "public-call"; declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; };
-              public-payload-generated = { name = "public-payload"; declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; };
-              meta-call-generated = { name = "meta-call"; declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; };
-              meta-payload-generated = { name = "meta-payload"; declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; };
-              core-meta-generated = { name = "core-meta"; declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/generated.rs; };
+            # Local imports are resolved across the declarations of one crate.
+            # Keep each filename: Ethos maps its stem to its Rust namespace.
+            contractGroups = {
+              core = [
+                { declaration = ./ethos/operation.ethos; committed = ./crates/core/src/generated/operation.rs; }
+                { declaration = ./ethos/memory.ethos; committed = ./crates/core/src/generated/memory.rs; }
+              ];
+              emission = [
+                { declaration = ./crates/emission/ethos/emission.ethos; committed = ./crates/emission/src/generated/emission.rs; }
+                { declaration = ./ethos/argument.ethos; committed = ./crates/emission/src/generated/argument.rs; }
+              ];
+              wire = [
+                { declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; }
+                { declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; }
+                { declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; }
+                { declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; }
+              ];
+              core-meta = [
+                { declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/generated.rs; }
+              ];
             };
-            checked = lib.mapAttrs (_: contract) contracts;
+            checkGroup = crate: declarations:
+              let
+                fileName = c: baseNameOf (toString c.declaration);
+                roots = pkgs.linkFarm "${crate}-declarations" (map (c: {
+                  name = fileName c;
+                  path = c.declaration;
+                }) declarations);
+                generated = pkgs.runCommand "${crate}-contracts" {
+                  inherit generator roots;
+                  configuration = ./checks/configuration;
+                } (builtins.readFile ./checks/generated-contract.sh);
+                comparison = c:
+                  let name = lib.removeSuffix ".ethos" (fileName c);
+                  in lib.nameValuePair "${name}-generated" (pkgs.runCommand "${name}-generated" { } ''
+                    cmp ${generated}/${name}.rs ${c.committed}
+                    touch "$out"
+                  '');
+              in map comparison declarations;
+            checked = lib.listToAttrs (lib.concatLists (lib.mapAttrsToList checkGroup contractGroups));
             script =
               name: extra:
               pkgs.runCommand "herdr-${name}"

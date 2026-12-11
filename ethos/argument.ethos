@@ -1,5 +1,5 @@
 Library
-[ :emission_capsule_nexus:[ WorkspaceCreate_Data AgentStart_Data AgentPrompt_Data Keys_Data ]
+[ :crate:[ WorkspaceCreate_Data AgentStart_Data AgentPrompt_Data Keys_Data ]
   :signal_capsule_nexus:[ PaneId ] ]                  ; imports: typed external command data
 [ PaneCloseArgument.PaneId                        ; types: the close argument is its pane
   ListArgument.[ Workspace Pane Agent ] ]          ; list commands are the three external collections
