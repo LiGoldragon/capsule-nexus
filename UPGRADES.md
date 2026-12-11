@@ -1,10 +1,10 @@
 # Upgrades
 
-## 0.12.1 — Ethos Zero 36 and the single-codec serving train
+## Daemon 0.12.2, companion crates 0.12.1 — Ethos Zero 36 and the single-codec serving train
 
-All six members move together. Rebuild the daemon, translator and clients as a pair: the internal call contracts, bootstrap and exchange framing changed. Capsule now uses ordinary contract 5.0.0 and meta contract 2.0.2 on Signal 13. The Operation declaration is a Library of the same types, still matched by hand. The former Memory root is a Matrix. The pane owner, pending creation and change answer keep their record layouts. 0.12.0 has no on-disk store to reopen.
+All six members move from 0.12.0. A failed workspace lookup skips adoption without discarding an otherwise observed pane and agent listing. Rebuild the daemon, translator and clients as a pair: the internal call contracts, bootstrap and exchange framing changed. Capsule now uses ordinary contract 5.0.0 and meta contract 2.0.2 on Signal 13. The Operation declaration is a Library of the same types, still matched by hand. The former Memory root is a Matrix. The pane owner, pending creation and change answer keep their record layouts. 0.12.0 has no on-disk store to reopen.
 
-The Nexus now keeps the Herdr path, process limits and configured text budget. It binds execution settings into each emission; the translator no longer keeps a configuration of its own. **Configure.TextBudget is validated, stored in the in-memory Matrix and answered, but does not change parsing limits.** Ordinary and meta text are read under bootstrap limits. Do not deploy this revision pending the live-budget decision (xw0p).
+The Nexus now keeps the Herdr path, process limits and configured text budget. It binds execution settings into each emission; the translator no longer keeps a configuration of its own. **Configure.TextBudget is validated, kept in the daemon’s in-memory configuration store (`ConfigurationStore.partial`) and answered, but does not change parsing limits.** Ordinary and meta text are read under bootstrap limits. Do not deploy this revision pending the live-budget decision (xw0p).
 
 An unbound public peer gets `UnboundPeer`, with no pane operation performed. A failed emission lane answers `Unobserved` with its actual reason: unsubmitted, rejected before execution, or submitted but unanswered. It is neither a Herdr refusal nor an observed success. Each Signal connection now carries one exchange.
 
@@ -13,7 +13,12 @@ it; 0.12.0 admitted only the paired translator. The place directory is
 created owner-only (0700). The meta socket itself inherits the process
 umask, not an explicit owner-only mode: on Prometheus it was 0755 with
 umask 0022 and 0777 with umask 000. Do not rely on the socket inode alone
-to restrict access.
+to restrict access. The translator's public socket has the same directory
+trust boundary. Its emission lane accepts calls from any peer that can
+open it and runs the program named in the call; 0.12.0 accepted emissions
+only from its paired Nexus and used the program configured in the translator.
+Keep the runtime place private. Do not deploy until the shared translator
+again accepts emissions only from its paired Nexus.
 
 ## 0.12.0 — one version for the whole Nexus; the owner in the pane's record; the Emission root; the configuration keeper
 

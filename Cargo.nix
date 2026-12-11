@@ -329,7 +329,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.12.1";
+        version = "0.12.2";
         edition = "2021";
         crateBin = [
           {

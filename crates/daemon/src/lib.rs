@@ -969,23 +969,23 @@ impl Dispatcher {
                 verb: Verb::PaneList,
             },
         );
-        let panes = match panes.panes() {
-            Ok(listing) => listing,
-            Err(result) => return (None, result),
-        };
-        let agents = self.execute(configuration, Herdr {
-            session: session.clone(), verb: Verb::AgentList,
-        });
-        let external = join_listings(panes.clone(), agents.agents());
-        if pending.is_empty() || !matches!(external, capsule_nexus_core::ExternalResult::Succeeded(_)) {
-            return (None, external);
-        }
-        match self.execute(configuration, Herdr {
-            session: session.clone(), verb: Verb::WorkspaceList,
-        }).workspaces() {
-            Ok(workspaces) => (Some((panes, workspaces)), external),
+        let (panes, external) = match panes.panes() {
+            Ok(panes) => {
+                let agents = self.execute(configuration, Herdr {
+                    session: session.clone(), verb: Verb::AgentList,
+                });
+                let external = join_listings(panes.clone(), agents.agents());
+                (Some(panes), external)
+            }
             Err(result) => (None, result),
-        }
+        };
+        // Workspace labels are evidence for adoption only, not for the listing.
+        let workspaces = (!pending.is_empty()).then(|| {
+            self.execute(configuration, Herdr {
+                session: session.clone(), verb: Verb::WorkspaceList,
+            }).workspaces().ok()
+        }).flatten();
+        (panes.zip(workspaces), external)
     }
 
     pub fn peer_grant_is_current(
@@ -2458,6 +2458,7 @@ mod tests {
         creation_id: std::sync::Mutex<Option<signal_capsule_nexus::CreationId>>,
         creates: std::sync::atomic::AtomicUsize,
         matching_marker: bool,
+        workspace_failures: std::sync::Mutex<Vec<nexus_serving::Unobserved>>,
     }
 
     impl ExternalEmitter for LostCreationEmitter {
@@ -2474,6 +2475,9 @@ mod tests {
                     ExternalOutcome::Uncertain
                 }
                 Verb::WorkspaceList => {
+                    if let Some(reason) = self.workspace_failures.lock().expect("workspace failures").pop() {
+                        return Err(reason);
+                    }
                     let creation_id = self.creation_id.lock().expect("creation id").clone();
                     ExternalOutcome::Workspaces(creation_id.into_iter().map(|creation_id| {
                         WorkspaceListing {
@@ -2494,7 +2498,7 @@ mod tests {
     }
 
     #[test]
-    fn lost_creation_result_is_adopted_once_without_a_second_create() {
+    fn failed_workspace_lookup_preserves_listing_and_later_adopts_without_recreating() {
         use signal_capsule_nexus::{Name, Outcome, Input, Output, Root, Value, Variable, Workspace};
         let pane = signal_capsule_nexus::Pane {
             session: signal_capsule_nexus::Session("reconcile".into()),
@@ -2505,6 +2509,7 @@ mod tests {
             creation_id: std::sync::Mutex::new(None),
             creates: std::sync::atomic::AtomicUsize::new(0),
             matching_marker: true,
+            workspace_failures: std::sync::Mutex::new(vec![nexus_serving::Unobserved::Unanswered]),
         });
         let dispatcher = Dispatcher::with_emitter(&test_paths(), emitter.clone());
         let configuration = test_configuration();
@@ -2520,6 +2525,10 @@ mod tests {
             Arc::clone(&configuration),
         );
         assert!(matches!(created, Output::Created(Outcome::Uncertain)));
+
+        let listed = dispatcher.dispatch(Input::List(pane.session.clone()), Arc::clone(&configuration));
+        assert_eq!(listed, Output::Listed(Outcome::Listed(Vec::new())),
+            "the pane and agent observation succeeded; only adoption must wait");
 
         for _ in 0..2 {
             let listed = dispatcher.dispatch(
@@ -2547,6 +2556,7 @@ mod tests {
             creation_id: std::sync::Mutex::new(None),
             creates: std::sync::atomic::AtomicUsize::new(0),
             matching_marker: false,
+            workspace_failures: Default::default(),
         });
         let dispatcher = Dispatcher::with_emitter(&test_paths(), emitter.clone());
         let configuration = test_configuration();
