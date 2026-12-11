@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-translator"
-version = "0.12.0"
+version = "0.12.1"
 edition = "2021"
 publish = false
 
@@ -15,24 +15,20 @@ translator-serving.workspace = true
 core-meta-capsule-nexus = { path = "../core-meta" }
 nix = { version = "0.30", features = ["fs", "poll", "process", "signal", "socket", "user"] }
 rkyv = { version = "0.8", features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
-signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9" }
-protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optional = true }
-datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
+signal.workspace = true
+protos = { workspace = true, optional = true }
+datom-codec = { workspace = true, optional = true }
 
 [dependencies.signal-capsule-nexus]
 workspace = true
 
 [dependencies.shared-translator]
-package = "translator"
-git = "https://github.com/LiGoldragon/translator"
-rev = "29601a3"
-features = ["unix"]
-
+workspace = true
 
 [features]
 default = []
-text = ["datom", "dep:protos", "dep:datom-codec", "signal-capsule-nexus/datom", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
-datom = []
+text = ["datom", "shared-translator/text", "translator-client/datom", "translator-serving/text", "meta-signal-capsule-nexus/datom"]
+datom = ["dep:protos", "dep:datom-codec", "signal-capsule-nexus/datom"]
 
 
 [dependencies.emission-capsule-nexus]
@@ -40,7 +36,6 @@ path = "../emission"
 
 [dependencies.meta-signal-capsule-nexus]
 workspace = true
-features = ["datom"]
 
 [[bin]]
 name = "capsule"

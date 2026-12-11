@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-daemon"
-version = "0.12.0"
+version = "0.12.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -16,6 +16,7 @@ signal.workspace = true
 nexus.workspace = true
 nexus-serving.workspace = true
 shared-translator.workspace = true
+translator-serving.workspace = true
 kameo.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
 futures-util = { workspace = true }

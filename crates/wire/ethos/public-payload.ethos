@@ -1,6 +1,6 @@
 Library
 []                                                     ; imports
-[ Input.signal_capsule_nexus:Input                       ; types
-  Output.signal_capsule_nexus:Output ]
+[ Input.:signal_capsule_nexus:Input                       ; types
+  Output.:signal_capsule_nexus:Output ]
 []                                                     ; traits
 []                                                     ; associations

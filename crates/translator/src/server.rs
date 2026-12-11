@@ -1,79 +1,49 @@
-//! The Capsule's translator: its own settings, its bodies for the serving
-//! every translator shares, and the herdr calls it makes for the Nexus.
+//! The Capsule Nexus translator: stateless forwarding and Herdr execution.
 
 use crate::generated::argument::{Arguable, ListArgument, PaneCloseArgument};
 use crate::runner::{self, Captured};
-use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload, CapsuleNexus};
-use core_meta_capsule_nexus::CoreSet;
+use capsule_nexus_wire::CapsuleNexus;
+#[cfg(feature = "text")]
+use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload};
 use emission_capsule_nexus::{
-    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, Emittable, ExternalOutcome, Herdr,
-    Keys_Data, Outcome, PaneListing, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId,
-    WorkspaceLabel, WorkspaceListing,
+    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, Emittable, Execution,
+    ExternalOutcome, HerdrCall, Keys_Data, Outcome, PaneListing, TabId, TerminalId, Verb,
+    WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel, WorkspaceListing,
 };
-use meta_signal_capsule_nexus::Set;
 use serde::Deserialize;
+#[cfg(feature = "text")]
 use shared_translator::Caller;
 use signal_capsule_nexus::{
     AgentKind, ErrorCode, Executable, ExitStatus, Message, Pane, PaneId, Refusal, Session, State,
 };
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
-use translator_serving::{
-    DepthLimit, EmissionAnswering, MetaTranslating, NexusFailure, NodeLimit, PublicTranslating,
-    Settling, TextBudgeting, TextLimits, Translator, TranslatorBootstrap, ValidTextBudget,
-};
+use translator_serving::{EmissionAnswering, Translator};
+#[cfg(feature = "text")]
+use translator_serving::{MetaTranslating, NexusFailure, PublicTranslating};
 
-/// The Capsule Nexus's translator, holding its own settings.
-pub struct CapsuleTranslator {
-    pub configuration: TranslatorConfiguration,
-}
-
-/// The translator a bootstrap starts: its text budget starts at the
-/// bootstrap's text limits, which the pair launcher takes from its
-/// configuration; its other settings await the meta socket.
-impl TryFrom<&TranslatorBootstrap> for CapsuleTranslator {
-    type Error = &'static str;
-
-    fn try_from(bootstrap: &TranslatorBootstrap) -> Result<Self, Self::Error> {
-        ValidTextBudget::try_from(&bootstrap.text_limits).map(Self::from)
-    }
-}
-
-impl From<ValidTextBudget> for CapsuleTranslator {
-    fn from(text_budget: ValidTextBudget) -> Self {
-        Self {
-            configuration: TranslatorConfiguration::from(text_budget),
-        }
-    }
-}
+/// The Capsule translator keeps no settings.
+pub struct CapsuleTranslator;
 
 impl Translator for CapsuleTranslator {
     type Component = CapsuleNexus;
-    type Ready = ReadyTranslatorConfiguration;
-
-    fn ready(&self) -> Option<ReadyTranslatorConfiguration> {
-        self.configuration.ready()
-    }
 }
 
+#[cfg(feature = "text")]
 impl PublicTranslating for CapsuleTranslator {
     type PublicInput = signal_capsule_nexus::Input;
     type PublicOutput = signal_capsule_nexus::Output;
     type PublicCall = public_call::Input;
     type PublicResponse = public_call::Output;
-
-    fn public_call(caller: Caller, input: signal_capsule_nexus::Input) -> public_call::Input {
+    fn public_call(caller: Caller, input: Self::PublicInput) -> Self::PublicCall {
         public_call::Input::Call(public_call::Call_Data {
             caller,
             public_input: public_payload::Input(input),
         })
     }
-
-    fn public_answered(
-        response: public_call::Output,
-    ) -> Result<signal_capsule_nexus::Output, NexusFailure> {
+    fn public_answered(response: Self::PublicResponse) -> Result<Self::PublicOutput, NexusFailure> {
         match response {
             public_call::Output::Answered(output) => Ok(output.0),
             public_call::Output::Failed(message) => Err(NexusFailure(message)),
@@ -81,60 +51,28 @@ impl PublicTranslating for CapsuleTranslator {
     }
 }
 
+#[cfg(feature = "text")]
 impl MetaTranslating for CapsuleTranslator {
     type MetaInput = meta_signal_capsule_nexus::Input;
     type MetaOutput = meta_signal_capsule_nexus::Output;
-    type NexusMetaInput = CoreSet;
     type MetaCall = meta_call::Input;
     type MetaResponse = meta_call::Output;
-
-    /// The herdr path, the call timeout, the output limit and the text budget
-    /// are the translator's own; every other setting is the Nexus's.
-    fn settle(
-        &self,
-        input: meta_signal_capsule_nexus::Input,
-    ) -> Settling<meta_signal_capsule_nexus::Output, CoreSet> {
+    fn meta_call(caller: Caller, input: Self::MetaInput) -> Self::MetaCall {
         let meta_signal_capsule_nexus::Input::Configure(setting) = input;
-        match setting {
-            setting @ (Set::HerdrPath(_)
-            | Set::CallTimeout(_)
-            | Set::OutputLimit(_)
-            | Set::TextBudget(_)) => Settling::Answered(self.configuration.apply(setting)),
-            Set::StartTimeout(value) => Settling::Forwarded(CoreSet::StartTimeout(value)),
-            Set::Polling(value) => Settling::Forwarded(CoreSet::Polling(value)),
-            Set::FrameCapacity(value) => Settling::Forwarded(CoreSet::FrameCapacity(value)),
-            Set::TransportTimeout(value) => Settling::Forwarded(CoreSet::TransportTimeout(value)),
-            Set::SubscriberCapacity(value) => {
-                Settling::Forwarded(CoreSet::SubscriberCapacity(value))
-            }
-            Set::Peer(value) => Settling::Forwarded(CoreSet::Peer(value)),
-            Set::RemovePeer(value) => Settling::Forwarded(CoreSet::RemovePeer(value)),
-        }
-    }
-
-    fn meta_call(caller: Caller, input: CoreSet) -> meta_call::Input {
         meta_call::Input::Call(meta_call::Call_Data {
             caller,
-            meta_input: meta_payload::Input(core_meta_capsule_nexus::Input::Configure(input)),
+            meta_input: meta_payload::Input(core_meta_capsule_nexus::Input::Configure(setting)),
         })
     }
-
-    /// The Nexus's configured setting, named as the meta contract names it
-    /// and owned by the Nexus, its readiness the Capsule's whole: the
-    /// translator's own settings still awaited, then the Nexus's; its
-    /// refusal as it stands.
-    fn meta_answered(
-        &self,
-        response: meta_call::Output,
-    ) -> Result<meta_signal_capsule_nexus::Output, NexusFailure> {
+    fn meta_answered(response: Self::MetaResponse) -> Result<Self::MetaOutput, NexusFailure> {
         match response {
             meta_call::Output::Answered(output) => Ok(match output.0 {
                 core_meta_capsule_nexus::Output::Configured(configured) => {
                     meta_signal_capsule_nexus::Output::Configured(
                         meta_signal_capsule_nexus::Configured_Data {
-                            set: public_setting(configured.core_set),
-                            keeper: meta_signal_capsule_nexus::Keeper::Nexus,
-                            readiness: self.configuration.merged(configured.readiness),
+                            set: configured.set,
+                            keeper: configured.keeper,
+                            readiness: configured.readiness,
                         },
                     )
                 }
@@ -145,280 +83,48 @@ impl MetaTranslating for CapsuleTranslator {
             meta_call::Output::Failed(message) => Err(NexusFailure(message)),
         }
     }
-
-    /// The meta contract has no subscription to carry a change into.
-    fn announced(
-        &self,
-        _answered: &meta_signal_capsule_nexus::Output,
-    ) -> Option<meta_signal_capsule_nexus::Output> {
-        None
-    }
 }
 
 impl EmissionAnswering for CapsuleTranslator {
     type Emission = Emission;
     type Outcome = Outcome;
-
-    fn emitted(&self, ready: &ReadyTranslatorConfiguration, emission: Emission) -> Outcome {
-        let Emission::Herdr(herdr) = emission;
-        Outcome::ExternalOutcome(herdr.emit(&ready.runtime()))
+    fn emitted(&self, emission: Self::Emission) -> Self::Outcome {
+        let Emission::HerdrCall(call) = emission;
+        Outcome::ExternalOutcome(call.emit(self))
     }
 }
 
-fn public_setting(setting: CoreSet) -> Set {
-    match setting {
-        CoreSet::StartTimeout(value) => Set::StartTimeout(value),
-        CoreSet::Polling(value) => Set::Polling(value),
-        CoreSet::FrameCapacity(value) => Set::FrameCapacity(value),
-        CoreSet::TransportTimeout(value) => Set::TransportTimeout(value),
-        CoreSet::SubscriberCapacity(value) => Set::SubscriberCapacity(value),
-        CoreSet::Peer(value) => Set::Peer(value),
-        CoreSet::RemovePeer(value) => Set::RemovePeer(value),
-    }
-}
-
-/// The translator's own settings: the herdr path, the call timeout and the
-/// output limit, set on the meta socket, and the text budget, which starts
-/// at the bootstrap's and is set on the meta socket after.
-pub struct TranslatorConfiguration {
-    partial: std::sync::RwLock<PartialTranslatorConfiguration>,
-}
-
-#[derive(Clone)]
-struct PartialTranslatorConfiguration {
-    executable: Option<PathBuf>,
-    call_timeout: Option<Duration>,
-    output_limit: Option<usize>,
-    text_budget: ValidTextBudget,
-}
-
-impl From<ValidTextBudget> for TranslatorConfiguration {
-    fn from(text_budget: ValidTextBudget) -> Self {
-        Self {
-            partial: std::sync::RwLock::new(PartialTranslatorConfiguration {
-                executable: None,
-                call_timeout: None,
-                output_limit: None,
-                text_budget,
-            }),
-        }
-    }
-}
-
-/// The translator's settings once every one is set.
-#[derive(Clone)]
-pub struct ReadyTranslatorConfiguration {
-    executable: PathBuf,
-    call_timeout: Duration,
-    output_limit: usize,
-    text_budget: ValidTextBudget,
-}
-
-impl ReadyTranslatorConfiguration {
-    fn runtime(&self) -> Runtime {
-        Runtime::new(self.executable.clone(), self.call_timeout, self.output_limit)
-            .expect("ready translator configuration was validated before publication")
-    }
-}
-
-impl TextBudgeting for ReadyTranslatorConfiguration {
-    fn text_budget(&self) -> ValidTextBudget {
-        self.text_budget
-    }
-}
-
-impl TranslatorConfiguration {
-    pub fn ready(&self) -> Option<ReadyTranslatorConfiguration> {
-        let partial = self.partial.read().ok()?.clone();
-        let ready = ReadyTranslatorConfiguration {
-            executable: partial.executable?,
-            call_timeout: partial.call_timeout?,
-            output_limit: partial.output_limit?,
-            text_budget: partial.text_budget,
-        };
-        Runtime::new(ready.executable.clone(), ready.call_timeout, ready.output_limit)?;
-        Some(ready)
-    }
-
-    pub fn apply(&self, setting: Set) -> meta_signal_capsule_nexus::Output {
-        use meta_signal_capsule_nexus::{Configured_Data, Keeper, Output, SettingName};
-        let applied = setting.clone();
-        let mut partial = self
-            .partial
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let invalid = match setting {
-            Set::HerdrPath(value) if Path::new(&value.0).is_absolute() => {
-                partial.executable = Some(PathBuf::from(value.0));
-                None
+impl Emittable<CapsuleTranslator> for HerdrCall {
+    fn emit(&self, _translator: &CapsuleTranslator) -> ExternalOutcome {
+        match &self.herdr.verb {
+            Verb::WorkspaceCreate(command) => {
+                execute_command(&self.execution, &self.herdr.session, command)
             }
-            Set::CallTimeout(value) => positive_duration(value.0)
-                .map(|value| {
-                    partial.call_timeout = Some(value);
-                })
-                .is_none()
-                .then_some(SettingName::CallTimeout),
-            Set::OutputLimit(value) => usize::try_from(value.0)
-                .ok()
-                .filter(|value| *value > 0)
-                .map(|value| {
-                    partial.output_limit = Some(value);
-                })
-                .is_none()
-                .then_some(SettingName::OutputLimit),
-            Set::TextBudget(value) => match ValidTextBudget::try_from(&TextLimits {
-                node_limit: NodeLimit(value.node_limit.0),
-                depth_limit: DepthLimit(value.depth_limit.0),
-            }) {
-                Ok(budget) => {
-                    partial.text_budget = budget;
-                    None
-                }
-                Err(_) => Some(SettingName::TextBudget),
-            },
-            Set::HerdrPath(_) => Some(SettingName::HerdrPath),
-            other => {
-                return Output::ConfigureRefused(invalid_setting(
-                    Keeper::Translator,
-                    setting_name(&other),
-                    "setting belongs to Nexus",
-                ))
+            Verb::WorkspaceList => execute_command(
+                &self.execution,
+                &self.herdr.session,
+                &ListArgument::Workspace,
+            ),
+            Verb::AgentStart(command) => {
+                execute_command(&self.execution, &self.herdr.session, command)
             }
-        };
-        if let Some(name) = invalid {
-            return Output::ConfigureRefused(invalid_setting(
-                Keeper::Translator,
-                name,
-                "invalid setting value",
-            ));
-        }
-        let awaiting = partial.awaiting();
-        drop(partial);
-        Output::Configured(Configured_Data {
-            set: applied,
-            keeper: Keeper::Translator,
-            readiness: readiness(awaiting),
-        })
-    }
-
-    /// The readiness the Nexus answered, with the translator's own settings
-    /// still awaited first among the awaited: the Capsule is ready when both
-    /// are.
-    pub fn merged(
-        &self,
-        nexus: meta_signal_capsule_nexus::Readiness,
-    ) -> meta_signal_capsule_nexus::Readiness {
-        let mut awaiting = self
-            .partial
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .awaiting();
-        if let meta_signal_capsule_nexus::Readiness::Awaiting(names) = nexus {
-            awaiting.extend(names);
-        }
-        readiness(awaiting)
-    }
-}
-
-impl PartialTranslatorConfiguration {
-    /// The translator's own settings not yet set.
-    fn awaiting(&self) -> Vec<meta_signal_capsule_nexus::SettingName> {
-        use meta_signal_capsule_nexus::SettingName;
-        [
-            (self.executable.is_none(), SettingName::HerdrPath),
-            (self.call_timeout.is_none(), SettingName::CallTimeout),
-            (self.output_limit.is_none(), SettingName::OutputLimit),
-        ]
-        .into_iter()
-        .filter_map(|(unset, name)| unset.then_some(name))
-        .collect()
-    }
-}
-
-/// Ready when nothing is awaited.
-fn readiness(
-    awaiting: Vec<meta_signal_capsule_nexus::SettingName>,
-) -> meta_signal_capsule_nexus::Readiness {
-    if awaiting.is_empty() {
-        meta_signal_capsule_nexus::Readiness::Ready
-    } else {
-        meta_signal_capsule_nexus::Readiness::Awaiting(awaiting)
-    }
-}
-
-fn setting_name(setting: &Set) -> meta_signal_capsule_nexus::SettingName {
-    use meta_signal_capsule_nexus::SettingName;
-    match setting {
-        Set::HerdrPath(_) => SettingName::HerdrPath,
-        Set::CallTimeout(_) => SettingName::CallTimeout,
-        Set::OutputLimit(_) => SettingName::OutputLimit,
-        Set::TextBudget(_) => SettingName::TextBudget,
-        Set::StartTimeout(_) => SettingName::StartTimeout,
-        Set::Polling(_) => SettingName::Polling,
-        Set::FrameCapacity(_) => SettingName::FrameCapacity,
-        Set::TransportTimeout(_) => SettingName::TransportTimeout,
-        Set::SubscriberCapacity(_) => SettingName::SubscriberCapacity,
-        Set::Peer(_) | Set::RemovePeer(_) => SettingName::Peer,
-    }
-}
-
-fn invalid_setting(
-    keeper: meta_signal_capsule_nexus::Keeper,
-    setting_name: meta_signal_capsule_nexus::SettingName,
-    message: &str,
-) -> meta_signal_capsule_nexus::ConfigurationRefusal {
-    meta_signal_capsule_nexus::ConfigurationRefusal::Invalid(meta_signal_capsule_nexus::Invalid_Data {
-        keeper,
-        setting_name,
-        message: meta_signal_capsule_nexus::Message(message.into()),
-    })
-}
-
-/// One typed herdr call, made with a captured configuration snapshot: the
-/// command line the emission is, and what the translator observed of it.
-impl Emittable<Runtime> for Herdr {
-    fn emit(&self, runtime: &Runtime) -> ExternalOutcome {
-        match &self.verb {
-            Verb::WorkspaceCreate(command) => execute_command(runtime, &self.session, command),
-            Verb::WorkspaceList => execute_command(runtime, &self.session, &ListArgument::Workspace),
-            Verb::AgentStart(command) => execute_command(runtime, &self.session, command),
-            Verb::AgentPrompt(command) => execute_command(runtime, &self.session, command),
-            Verb::Keys(command) => execute_command(runtime, &self.session, command),
+            Verb::AgentPrompt(command) => {
+                execute_command(&self.execution, &self.herdr.session, command)
+            }
+            Verb::Keys(command) => execute_command(&self.execution, &self.herdr.session, command),
             Verb::PaneClose(pane_id) => execute_command(
-                runtime,
-                &self.session,
+                &self.execution,
+                &self.herdr.session,
                 &PaneCloseArgument(pane_id.clone()),
             ),
-            Verb::PaneList => execute_command(runtime, &self.session, &ListArgument::Pane),
-            Verb::AgentList => execute_command(runtime, &self.session, &ListArgument::Agent),
+            Verb::PaneList => {
+                execute_command(&self.execution, &self.herdr.session, &ListArgument::Pane)
+            }
+            Verb::AgentList => {
+                execute_command(&self.execution, &self.herdr.session, &ListArgument::Agent)
+            }
         }
     }
-}
-
-#[derive(Clone)]
-pub struct Runtime {
-    pub executable: PathBuf,
-    pub call_timeout: Duration,
-    pub output_limit: usize,
-}
-
-impl Runtime {
-    pub fn new(executable: PathBuf, call_timeout: Duration, output_limit: usize) -> Option<Self> {
-        if executable.as_os_str().is_empty() || call_timeout.is_zero() || output_limit == 0 {
-            return None;
-        }
-        Some(Self {
-            executable,
-            call_timeout,
-            output_limit,
-        })
-    }
-}
-
-fn positive_duration(milliseconds: i64) -> Option<Duration> {
-    let milliseconds = u64::try_from(milliseconds).ok()?;
-    let duration = Duration::from_millis(milliseconds);
-    (!duration.is_zero() && Instant::now().checked_add(duration).is_some()).then_some(duration)
 }
 
 impl Arguable for WorkspaceCreate_Data {
@@ -509,23 +215,22 @@ impl Arguable for ListArgument {
 }
 
 trait ExternalCommand: Arguable {
-    fn timeout(&self, runtime: &Runtime) -> Option<Duration> {
-        Some(runtime.call_timeout)
-    }
     fn response_id(&self) -> &'static str;
     fn decode_success(&self, stdout: &[u8], session: &Session) -> ExternalOutcome;
 }
 
-fn execute_command<T: ExternalCommand>(runtime: &Runtime, session: &Session, command: &T) -> ExternalOutcome {
-    let Some(timeout) = command.timeout(runtime) else {
+fn execute_command<T: ExternalCommand>(execution: &Execution, session: &Session, command: &T) -> ExternalOutcome {
+    let Ok(milliseconds) = u64::try_from(execution.timeout.0) else { return ExternalOutcome::Uncertain };
+    let Ok(output_limit) = usize::try_from(execution.output_limit.0) else { return ExternalOutcome::Uncertain };
+    if milliseconds == 0 || output_limit == 0 {
         return ExternalOutcome::Uncertain;
-    };
-    let Some(deadline) = Instant::now().checked_add(timeout) else {
+    }
+    let Some(deadline) = Instant::now().checked_add(Duration::from_millis(milliseconds)) else {
         return ExternalOutcome::Uncertain;
     };
     let mut arguments = vec![OsString::from("--session"), OsString::from(&session.0)];
     arguments.extend(command.arguments().into_iter().map(OsString::from));
-    let captured = match runner::run(&runtime.executable, &arguments, deadline, runtime.output_limit) {
+    let captured = match runner::run(Path::new(&execution.program.0), &arguments, deadline, output_limit) {
         Ok(captured) => captured,
         Err(error) => {
             eprintln!("herdr client execution failed: {error}");
@@ -546,7 +251,6 @@ impl ExternalCommand for WorkspaceCreate_Data {
 }
 
 impl ExternalCommand for AgentStart_Data {
-    fn timeout(&self, _runtime: &Runtime) -> Option<Duration> { positive_duration(self.timeout.0) }
     fn response_id(&self) -> &'static str { "cli:agent:start" }
     fn decode_success(&self, stdout: &[u8], _session: &Session) -> ExternalOutcome {
         decode_start(
@@ -915,16 +619,15 @@ fn agent_kind(kind: &AgentKind) -> &'static str {
     }
 }
 
-#[cfg(test)]
+
+#[cfg(all(test, feature = "text"))]
 mod tests {
     const MAXIMUM_SIGNAL_BYTES: usize = signal::MAXIMUM_SIGNAL_BYTES;
     use super::*;
     use shared_translator::placement::Place;
-    use shared_translator::FrameCapacity;
     use std::collections::HashMap;
-    use std::os::unix::net::{UnixListener, UnixStream};
-    use translator_client::{TextClient, TextLane, TextRequesting};
-    use translator_serving::{Connection, ConnectionServing, Endpoint, MetaSubscriptions};
+    use std::os::unix::net::UnixStream;
+    use translator_serving::{Connection, ConnectionServing, Endpoint, ValidTextBudget};
 
     fn place(runtime: &str) -> Place {
         Place {
@@ -954,9 +657,7 @@ mod tests {
             place,
             endpoint,
             admission: admission(),
-            bootstrap_budget: ValidTextBudget::MAXIMUM,
-            nexus: None,
-            subscriptions: &MetaSubscriptions::default(),
+            budget: ValidTextBudget::MAXIMUM,
         }
         .serve(stream)
         .expect("isolated request served");
@@ -997,7 +698,7 @@ mod tests {
         .expect("request frame");
         serve(
             &mut server,
-            &CapsuleTranslator::from(ValidTextBudget::MAXIMUM),
+            &CapsuleTranslator,
             &place("/tmp"),
             Endpoint::Public,
         );
@@ -1010,43 +711,8 @@ mod tests {
     }
 
     #[test]
-    fn malformed_meta_request_is_failed_and_next_valid_set_is_answered() {
-        use crate::transport::Kind;
-        let translator = CapsuleTranslator::from(ValidTextBudget::MAXIMUM);
-        let malformed = meta_request(&translator, "this is not datom");
-        assert_eq!(malformed.kind, Kind::Failed);
-
-        let query =
-            meta_signal_capsule_nexus::Input::Configure(meta_signal_capsule_nexus::Set::HerdrPath(
-                meta_signal_capsule_nexus::PathValue("/usr/bin/herdr".into()),
-            ));
-        let answered = meta_request(&translator, &shared_translator::encode(&query));
-        assert_eq!(answered.kind, Kind::Answered);
-        let text = std::str::from_utf8(&answered.payload).expect("UTF-8 response");
-        assert!(text.starts_with("Configured."), "{text}");
-    }
-
-    #[test]
-    fn herdr_path_must_be_absolute_and_failed_set_preserves_prior_value() {
-        use meta_signal_capsule_nexus::{PathValue, Output, Set};
-        let configuration = TranslatorConfiguration::from(ValidTextBudget::MAXIMUM);
-        assert!(matches!(
-            configuration.apply(Set::HerdrPath(PathValue("/usr/bin/herdr".into()))),
-            Output::Configured(_)
-        ));
-        assert!(matches!(
-            configuration.apply(Set::HerdrPath(PathValue("relative/herdr".into()))),
-            Output::ConfigureRefused(_)
-        ));
-        assert_eq!(
-            configuration
-                .partial
-                .read()
-                .expect("configuration lock")
-                .executable
-                .as_deref(),
-            Some(Path::new("/usr/bin/herdr"))
-        );
+    fn malformed_meta_text_fails_only_its_exchange() {
+        assert_eq!(meta_request(&CapsuleTranslator, "Configure.").kind, crate::transport::Kind::Failed);
     }
 
     fn pane(id: &str, status: &str) -> String {
@@ -1143,125 +809,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn actual_text_front_start_outlives_generic_call_timeout() {
-        use meta_signal_capsule_nexus::{
-            BudgetValue, ByteLimit, DepthLimit, NodeLimit, PathValue, Set, Timeout,
-        };
-        use shared_translator::{FrameReading, FrameWriting, Restorable, Signal, Signalizable};
-
-        let directory = std::env::temp_dir().join(format!(
-            "herdr-front-start-timeout-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir(&directory).expect("fixture directory");
-        let core_path = directory.join("capsule.sock");
-        let front_path = directory.join(
-            capsule_nexus_wire::socket_names()
-                .public_translator_socket
-                .0,
-        );
-        let core_listener = UnixListener::bind(&core_path).expect("core fixture socket");
-        let front_listener = UnixListener::bind(&front_path).expect("front fixture socket");
-
-        let core = std::thread::spawn(move || {
-            use capsule_nexus_wire::public_call::{Input, Output};
-            use signal::{Answer, Contracted, Delivery, Dispatch};
-            let (mut stream, _) = core_listener.accept().expect("core connection");
-            let capacity = FrameCapacity::from(MAXIMUM_SIGNAL_BYTES);
-            let greeting = Signal::<Dispatch<Input>>::from(Vec::from(
-                stream.read_frame(capacity).expect("greeting"),
-            ))
-            .restore()
-            .expect("restore greeting");
-            let Dispatch::Greet(greeting) = greeting else {
-                panic!("the translator greets first");
-            };
-            stream
-                .write_frame(
-                    &Delivery::<Output>::Greeted(Input::receipt(&greeting))
-                        .signalize()
-                        .expect("receipt signal"),
-                    capacity,
-                )
-                .expect("receipt");
-            let opened = Signal::<Dispatch<Input>>::from(Vec::from(
-                stream.read_frame(capacity).expect("typed public Call"),
-            ))
-            .restore()
-            .expect("restore public Call");
-            let Dispatch::Open(opening) = opened else {
-                panic!("the translator opens an exchange");
-            };
-            assert!(matches!(
-                opening.query,
-                Input::Call(ref data)
-                    if matches!(data.public_input.0, signal_capsule_nexus::Input::Start(_))
-            ));
-            std::thread::sleep(Duration::from_millis(75));
-            let response = Delivery::Answer(Answer {
-                exchange: opening.exchange,
-                response: Output::Answered(capsule_nexus_wire::public_payload::Output(
-                    signal_capsule_nexus::Output::Started(signal_capsule_nexus::Outcome::Done),
-                )),
-            })
-            .signalize()
-            .expect("response signal");
-            stream
-                .write_frame(&response, capacity)
-                .expect("delayed response");
-            stream
-                .write_frame(
-                    &Delivery::<Output>::End(signal::Ending::completed(opening.exchange))
-                        .signalize()
-                        .expect("end signal"),
-                    capacity,
-                )
-                .expect("the exchange's end");
-        });
-
-        let translator = CapsuleTranslator::from(ValidTextBudget::MAXIMUM);
-        let configuration = &translator.configuration;
-        let _ = configuration.apply(Set::HerdrPath(PathValue("/bin/true".into())));
-        let _ = configuration.apply(Set::CallTimeout(Timeout(20)));
-        let _ = configuration.apply(Set::OutputLimit(ByteLimit(4096)));
-        let _ = configuration.apply(Set::TextBudget(BudgetValue {
-            node_limit: NodeLimit(4096),
-            depth_limit: DepthLimit(32),
-        }));
-        assert!(configuration.ready().is_some());
-        let place = place(&directory.to_string_lossy());
-        let front = std::thread::spawn(move || {
-            let (mut stream, _) = front_listener.accept().expect("front connection");
-            Connection {
-                translator: &translator,
-                place: &place,
-                endpoint: Endpoint::Public,
-                admission: admission(),
-                bootstrap_budget: ValidTextBudget {
-                    nodes: 4096,
-                    depth: 32,
-                },
-                nexus: None,
-                subscriptions: &MetaSubscriptions::default(),
-            }
-            .serve(&mut stream)
-            .expect("front request");
-        });
-
-        let began = Instant::now();
-        let answer = TextClient {
-            socket: front_path.clone(),
-            lane: TextLane::PublicText,
-            admission_limit: MAXIMUM_SIGNAL_BYTES,
-        }
-        .request("Start.{ { s p } { a Codex Configured [] } label }")
-        .expect("Start answer");
-        assert!(began.elapsed() > Duration::from_millis(20));
-        assert_eq!(answer, "Started.Done");
-        front.join().expect("front thread");
-        core.join().expect("core thread");
-        std::fs::remove_dir_all(directory).expect("fixture cleanup");
-    }
 }

@@ -1,16 +1,17 @@
-Operation
-[ signal_capsule_nexus:[ Session Pane Workspace Command Text Keys Label ]
-  :signal_capsule_nexus:AttemptOutcome.Outcome ]          ; imports
-[ Creating.Workspace                                    ; attempts
-  Starting.{ Pane Command Label }
-  Prompting.{ Pane Text }
-  Pressing.{ Pane Keys }
-  Closing.Pane
-  Listing.Session ]
-[ Created.AttemptOutcome                                ; every attempt ends in the shared wire outcome
-  Started.AttemptOutcome
-  Prompted.AttemptOutcome
-  Pressed.AttemptOutcome
-  Closed.AttemptOutcome
-  Listed.AttemptOutcome ]
-[]                                                      ; types
+Library
+[ :signal_capsule_nexus:[ Session Pane Workspace Command Text Keys Label ]
+  :signal_capsule_nexus:AttemptOutcome.Outcome ]
+[ Operation.[ Creating.Workspace
+              Starting.{ Pane Command Label }
+              Prompting.{ Pane Text }
+              Pressing.{ Pane Keys }
+              Closing.Pane
+              Listing.Session ]
+  Outcome.[ Created.AttemptOutcome
+            Started.AttemptOutcome
+            Prompted.AttemptOutcome
+            Pressed.AttemptOutcome
+            Closed.AttemptOutcome
+            Listed.AttemptOutcome ] ]
+[]
+[]

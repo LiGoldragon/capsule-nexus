@@ -1,14 +1,12 @@
 # capsule-nexus
 
-Branch `rename/capsule-cdc93e` holds the approved Capsule Nexus naming migration; flow `cdc93e` owns it. Deployment remains unchanged.
-
 Version 0 proof of the Nexus that owns herdr panes. The public, meta, and
 Emission contracts are authored in Ethos and generated without hand-written
-wire types. The pure core owns pane Memory and outcome transitions; the
+wire types. The pure core owns the pane Matrix and outcome transitions; the
 translator owns Datom, JSON, and process execution.
 
 `crates/emission/ethos/emission.ethos` is an Emission root: the herdr call
-as a type, and the outcome the translator observed.
+together with the execution settings the Nexus supplied, and the outcome the translator observed.
 
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the
@@ -23,5 +21,5 @@ disconnected reader subscribes again and is given the state.
 Build the full check through Nix:
 
 ```sh
-nix build .#checks.x86_64-linux.test --option max-jobs 0 -L
+nix build .#checks.x86_64-linux.default --option max-jobs 0 -L
 ```

@@ -1,7 +1,7 @@
 Signal
-[ shared_translator:[ Caller ]                         ; imports
-  :public_payload:PublicInput.Input
-  :public_payload:PublicOutput.Output ]
+[ :shared_translator:[ Caller ]                         ; imports
+  :crate:public_payload:PublicInput.Input
+  :crate:public_payload:PublicOutput.Output ]
 [ Call.{ Caller PublicInput } ]                        ; inputs
 [ Answered.PublicOutput                                ; outputs
   Failed.String ]

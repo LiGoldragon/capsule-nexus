@@ -101,28 +101,25 @@
             package = (workspaces.${pkgs.stdenv.hostPlatform.system}).packages.default;
             generator = ethos-zero.packages.${pkgs.stdenv.hostPlatform.system}.default;
             contract =
-              { name, declaration, committed, normalization ? null }:
+              { name, declaration, committed }:
               pkgs.runCommand "herdr-${name}-generated"
                 (
                   {
                     inherit generator declaration committed;
+                    configuration = ./checks/configuration;
                   }
-                  // lib.optionalAttrs (normalization != null) { inherit normalization; }
                 )
-                (builtins.readFile (
-                  if normalization == null then ./checks/generated-contract.sh
-                  else ./checks/generated-contract-normalized.sh
-                ));
+                (builtins.readFile ./checks/generated-contract.sh);
             contracts = {
               operation-generated = { name = "operation"; declaration = ./ethos/operation.ethos; committed = ./crates/core/src/generated/operation.rs; };
               memory-generated = { name = "memory"; declaration = ./ethos/memory.ethos; committed = ./crates/core/src/generated/memory.rs; };
               emission-generated = { name = "emission"; declaration = ./crates/emission/ethos/emission.ethos; committed = ./crates/emission/src/generated/emission.rs; };
               argument-generated = { name = "argument"; declaration = ./ethos/argument.ethos; committed = ./crates/translator/src/generated/argument.rs; };
-              public-call-generated = { name = "public-call"; declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; normalization = "public-call"; };
+              public-call-generated = { name = "public-call"; declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; };
               public-payload-generated = { name = "public-payload"; declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; };
-              meta-call-generated = { name = "meta-call"; declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; normalization = "meta-call"; };
+              meta-call-generated = { name = "meta-call"; declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; };
               meta-payload-generated = { name = "meta-payload"; declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; };
-              core-meta-generated = { name = "core-meta"; declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/lib.rs; normalization = "core-meta"; };
+              core-meta-generated = { name = "core-meta"; declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/generated.rs; };
             };
             checked = lib.mapAttrs (_: contract) contracts;
             script =

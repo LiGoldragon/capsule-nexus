@@ -68,7 +68,7 @@ PY
   "Configure.HerdrPath.$package/bin/capsule" | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.CallTimeout.1000' | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.OutputLimit.1048576' | grep -q Configured
-"$package/bin/capsule-meta" 'Configure.TextBudget.{ 1048576 64 }' | grep -q Ready
+"$package/bin/capsule-meta" 'Configure.TextBudget.{ 1048576 64 }' | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.SubscriberCapacity.64' | grep -q Configured
 "$package/bin/capsule-meta" 'Configure.TransportTimeout.1000' | grep -q Ready
 

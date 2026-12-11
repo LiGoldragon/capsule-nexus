@@ -59,9 +59,11 @@ impl Owning for translator::Principal {
 pub enum ExternalResult<T> {
     Succeeded(T),
     Refused(Refusal),
-    Unavailable(signal_capsule_nexus::TransportRefusal),
+    Unobserved(nexus::Unobserved),
     Uncertain,
 }
+
+pub type Completion = Result<Outcome, nexus::Unobserved>;
 
 pub trait Memory {
     fn owned(&self, pane: &Pane) -> Result<Option<OwnedPane>, MatrixRefusal>;
@@ -368,7 +370,11 @@ impl<M: Memory> Core<M> {
         }
     }
 
-    pub fn create(&mut self, creation_id: CreationId, external: ExternalResult<Pane>) -> Outcome {
+    pub fn create(
+        &mut self,
+        creation_id: CreationId,
+        external: ExternalResult<Pane>,
+    ) -> Completion {
         match external {
             ExternalResult::Succeeded(pane) => {
                 match self.memory.finish_created(&creation_id, pane.clone()) {
@@ -382,22 +388,30 @@ impl<M: Memory> Core<M> {
                                 attempt: Attempt::Settled,
                             },
                         );
-                        Outcome::Created(pane)
+                        Ok(Outcome::Created(pane))
                     }
-                    Answer::Failed(refusal) => {
-                        store_refused(refusal, StorePhase::Observed(ObservedEffect::Created(pane)))
-                    }
+                    Answer::Failed(refusal) => Ok(store_refused(
+                        refusal,
+                        StorePhase::Observed(ObservedEffect::Created(pane)),
+                    )),
                 }
             }
             ExternalResult::Refused(refusal) => match self.memory.discard_pending(&creation_id) {
-                Answer::Succeeded => Outcome::Refused(refusal),
-                Answer::Failed(matrix_refusal) => store_refused(matrix_refusal, StorePhase::Uncertain),
+                Answer::Succeeded => Ok(Outcome::Refused(refusal)),
+                Answer::Failed(matrix_refusal) => {
+                    Ok(store_refused(matrix_refusal, StorePhase::Uncertain))
+                }
             },
-            ExternalResult::Unavailable(refusal) => match self.memory.discard_pending(&creation_id) {
-                Answer::Succeeded => Outcome::Unavailable(refusal),
-                Answer::Failed(matrix_refusal) => store_refused(matrix_refusal, StorePhase::Uncertain),
+            ExternalResult::Unobserved(
+                reason @ (nexus::Unobserved::Unsubmitted | nexus::Unobserved::Rejected(_)),
+            ) => match self.memory.discard_pending(&creation_id) {
+                Answer::Succeeded => Err(reason),
+                Answer::Failed(matrix_refusal) => {
+                    Ok(store_refused(matrix_refusal, StorePhase::BeforeEmission))
+                }
             },
-            ExternalResult::Uncertain => Outcome::Uncertain,
+            ExternalResult::Unobserved(reason @ nexus::Unobserved::Unanswered) => Err(reason),
+            ExternalResult::Uncertain => Ok(Outcome::Uncertain),
         }
     }
 
@@ -413,10 +427,10 @@ impl<M: Memory> Core<M> {
         _command: Command,
         label: Label,
         external: ExternalResult<State>,
-    ) -> Outcome {
+    ) -> Completion {
         let mut owned = match self.require_owned(&pane) {
             Ok(owned) => owned,
-            Err(outcome) => return outcome,
+            Err(outcome) => return Ok(outcome),
         };
         match external {
             ExternalResult::Succeeded(state) => {
@@ -428,37 +442,38 @@ impl<M: Memory> Core<M> {
                 match self.memory.store_owned(owned) {
                     Answer::Succeeded => {
                         self.publish(Some(&before), after);
-                        Outcome::Done
+                        Ok(Outcome::Done)
                     }
-                    Answer::Failed(refusal) => {
-                        store_refused(refusal, StorePhase::Observed(ObservedEffect::Done))
-                    }
+                    Answer::Failed(refusal) => Ok(store_refused(
+                        refusal,
+                        StorePhase::Observed(ObservedEffect::Done),
+                    )),
                 }
             }
-            ExternalResult::Refused(refusal) => Outcome::Refused(refusal),
-            ExternalResult::Unavailable(refusal) => Outcome::Unavailable(refusal),
-            ExternalResult::Uncertain => self.retain_uncertain(&owned),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Unobserved(reason) => self.complete_unobserved(&owned, reason),
+            ExternalResult::Uncertain => Ok(self.retain_uncertain(&owned)),
         }
     }
 
-    pub fn prompt(&mut self, pane: Pane, _text: Text, external: ExternalResult<()>) -> Outcome {
+    pub fn prompt(&mut self, pane: Pane, _text: Text, external: ExternalResult<()>) -> Completion {
         match self.require_owned(&pane) {
             Ok(owned) => self.finish_done(&owned, external),
-            Err(outcome) => outcome,
+            Err(outcome) => Ok(outcome),
         }
     }
 
-    pub fn press(&mut self, pane: Pane, _keys: Keys, external: ExternalResult<()>) -> Outcome {
+    pub fn press(&mut self, pane: Pane, _keys: Keys, external: ExternalResult<()>) -> Completion {
         match self.require_owned(&pane) {
             Ok(owned) => self.finish_done(&owned, external),
-            Err(outcome) => outcome,
+            Err(outcome) => Ok(outcome),
         }
     }
 
-    pub fn close(&mut self, pane: Pane, external: ExternalResult<()>) -> Outcome {
+    pub fn close(&mut self, pane: Pane, external: ExternalResult<()>) -> Completion {
         let owned = match self.require_owned(&pane) {
             Ok(owned) => owned,
-            Err(outcome) => return outcome,
+            Err(outcome) => return Ok(outcome),
         };
         match external {
             ExternalResult::Succeeded(()) => match self.memory.close_owned(&pane) {
@@ -469,13 +484,16 @@ impl<M: Memory> Core<M> {
                         ..before.clone()
                     };
                     self.publish(Some(&before), after);
-                    Outcome::Done
+                    Ok(Outcome::Done)
                 }
-                Answer::Failed(refusal) => store_refused(refusal, StorePhase::Observed(ObservedEffect::Done)),
+                Answer::Failed(refusal) => Ok(store_refused(
+                    refusal,
+                    StorePhase::Observed(ObservedEffect::Done),
+                )),
             },
-            ExternalResult::Refused(refusal) => Outcome::Refused(refusal),
-            ExternalResult::Unavailable(refusal) => Outcome::Unavailable(refusal),
-            ExternalResult::Uncertain => self.retain_uncertain(&owned),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Unobserved(reason) => self.complete_unobserved(&owned, reason),
+            ExternalResult::Uncertain => Ok(self.retain_uncertain(&owned)),
         }
     }
 
@@ -484,16 +502,16 @@ impl<M: Memory> Core<M> {
         session: Session,
         protected: Protected,
         external: ExternalResult<Vec<PaneObservation>>,
-    ) -> Outcome {
+    ) -> Completion {
         match external {
             ExternalResult::Succeeded(observed) => {
                 let projected = match self.memory.project_listing(&session, &observed, &protected) {
                     Ok(projected) => projected,
                     Err(refusal) => {
-                        return store_refused(
+                        return Ok(store_refused(
                             refusal,
                             StorePhase::Observed(ObservedEffect::Listed(Vec::new())),
-                        )
+                        ))
                     }
                 };
                 let before = match self.memory.owned_in_session(&session) {
@@ -502,35 +520,42 @@ impl<M: Memory> Core<M> {
                         .map(|owned| (owned.pane.clone(), Known::from(owned)))
                         .collect::<HashMap<_, _>>(),
                     Err(refusal) => {
-                        return store_refused(
+                        return Ok(store_refused(
                             refusal,
                             StorePhase::Observed(ObservedEffect::Listed(projected)),
-                        )
+                        ))
                     }
                 };
-                match self.memory.reconcile_listing(&session, &observed, &protected) {
+                match self
+                    .memory
+                    .reconcile_listing(&session, &observed, &protected)
+                {
                     Answer::Succeeded => {
                         for known in &projected {
                             self.publish(before.get(&known.pane), known.clone());
                         }
-                        Outcome::Listed(projected)
+                        Ok(Outcome::Listed(projected))
                     }
-                    Answer::Failed(refusal) => store_refused(
+                    Answer::Failed(refusal) => Ok(store_refused(
                         refusal,
                         StorePhase::Observed(ObservedEffect::Listed(projected)),
-                    ),
+                    )),
                 }
             }
-            ExternalResult::Refused(refusal) => Outcome::Refused(refusal),
-            ExternalResult::Unavailable(refusal) => Outcome::Unavailable(refusal),
-            ExternalResult::Uncertain => Outcome::Uncertain,
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Unobserved(reason) => Err(reason),
+            ExternalResult::Uncertain => Ok(Outcome::Uncertain),
         }
     }
 
     /// Opens a stream on the session's Publisher, making it at the session's
     /// first stream over the panes Memory holds there that are not Dead,
     /// whoever owns them. Opening changes nothing in Memory.
-    pub fn subscribe(&mut self, session: &Session, capacity: Capacity) -> Result<Subscription, Outcome> {
+    pub fn subscribe(
+        &mut self,
+        session: &Session,
+        capacity: Capacity,
+    ) -> Result<Subscription, Outcome> {
         if let Some(publication) = self.publications.get_mut(session) {
             publication.streams += 1;
             return Ok(Subscription {
@@ -599,19 +624,37 @@ impl<M: Memory> Core<M> {
             .map_err(|refusal| store_refused(refusal, StorePhase::BeforeEmission))
     }
 
-    fn finish_done(&mut self, owned: &OwnedPane, external: ExternalResult<()>) -> Outcome {
+    fn finish_done(&mut self, owned: &OwnedPane, external: ExternalResult<()>) -> Completion {
         match external {
-            ExternalResult::Succeeded(()) => {
-                self.record_attempt(owned, Attempt::Settled, Outcome::Done, StorePhase::Observed(ObservedEffect::Done))
-            }
-            ExternalResult::Refused(refusal) => Outcome::Refused(refusal),
-            ExternalResult::Unavailable(refusal) => Outcome::Unavailable(refusal),
-            ExternalResult::Uncertain => self.retain_uncertain(owned),
+            ExternalResult::Succeeded(()) => Ok(self.record_attempt(
+                owned,
+                Attempt::Settled,
+                Outcome::Done,
+                StorePhase::Observed(ObservedEffect::Done),
+            )),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Unobserved(reason) => self.complete_unobserved(owned, reason),
+            ExternalResult::Uncertain => Ok(self.retain_uncertain(owned)),
+        }
+    }
+
+    fn complete_unobserved(&mut self, owned: &OwnedPane, reason: nexus::Unobserved) -> Completion {
+        match reason {
+            nexus::Unobserved::Unanswered => match self.retain_uncertain(owned) {
+                Outcome::StoreRefused(refusal) => Ok(Outcome::StoreRefused(refusal)),
+                _ => Err(reason),
+            },
+            reason => Err(reason),
         }
     }
 
     fn retain_uncertain(&mut self, owned: &OwnedPane) -> Outcome {
-        self.record_attempt(owned, Attempt::Uncertain, Outcome::Uncertain, StorePhase::Uncertain)
+        self.record_attempt(
+            owned,
+            Attempt::Uncertain,
+            Outcome::Uncertain,
+            StorePhase::Uncertain,
+        )
     }
 
     /// Records the pane's attempt and publishes the pane when it moved; the
@@ -838,7 +881,8 @@ mod tests {
         let mut core = Core::new(InMemory::default());
         core.prepare_creation(pending()).expect("pending creation");
         assert_eq!(
-            core.create(creation_id(), ExternalResult::Succeeded(pane())),
+            core.create(creation_id(), ExternalResult::Succeeded(pane()))
+                .unwrap(),
             Outcome::Created(pane())
         );
         assert!(core.memory().owned(&pane()).expect("read").is_some());
@@ -848,7 +892,7 @@ mod tests {
     fn a_created_pane_records_its_owner_and_is_no_one_elses() {
         let mut core = Core::new(InMemory::default());
         core.prepare_creation(pending()).expect("pending creation");
-        core.create(creation_id(), ExternalResult::Succeeded(pane()));
+        assert_eq!(core.create(creation_id(), ExternalResult::Succeeded(pane())), Ok(Outcome::Created(pane())));
         let owned = core.memory().owned(&pane()).expect("read").expect("owned");
         assert_eq!(owned.owner, owner());
         assert_eq!(core.preflight_owned(&pane(), &owner()), Ok(()));
@@ -861,10 +905,7 @@ mod tests {
 
     #[test]
     fn creation_store_refusal_precedes_any_external_attempt() {
-        let mut core = Core::new(RefusingMemory::new(
-            InMemory::default(),
-            Call::StorePending,
-        ));
+        let mut core = Core::new(RefusingMemory::new(InMemory::default(), Call::StorePending));
         assert!(matches!(
             core.prepare_creation(pending()),
             Err(Outcome::StoreRefused(StoreRefusal {
@@ -879,7 +920,8 @@ mod tests {
         let mut core = Core::new(InMemory::default());
         core.prepare_creation(pending()).expect("pending creation");
         assert_eq!(
-            core.create(creation_id(), ExternalResult::Uncertain),
+            core.create(creation_id(), ExternalResult::Uncertain)
+                .unwrap(),
             Outcome::Uncertain
         );
         assert!(core.memory().owned(&pane()).expect("owned read").is_none());
@@ -890,10 +932,84 @@ mod tests {
     }
 
     #[test]
+    fn unsubmitted_creation_discards_pending_and_returns_its_reason() {
+        let mut core = Core::new(InMemory::default());
+        core.prepare_creation(pending()).expect("pending creation");
+        assert_eq!(
+            core.create(
+                creation_id(),
+                ExternalResult::Unobserved(nexus::Unobserved::Unsubmitted),
+            ),
+            Err(nexus::Unobserved::Unsubmitted)
+        );
+        assert!(core
+            .memory()
+            .pending(&creation_id())
+            .expect("pending read")
+            .is_none());
+    }
+
+    #[test]
+    fn an_unanswered_submission_preserves_pending_and_marks_a_pane_without_guessing_its_state() {
+        use nexus::Unobserved::Unanswered;
+        let mut core = Core::new(seeded());
+        core.prepare_creation(pending()).expect("pending creation");
+        assert_eq!(core.create(creation_id(), ExternalResult::Unobserved(Unanswered)), Err(Unanswered));
+        assert_eq!(core.memory().pending(&creation_id()).unwrap(), Some(pending()));
+        let before = core.memory().owned(&pane()).unwrap().unwrap();
+        assert_eq!(core.close(pane(), ExternalResult::Unobserved(Unanswered)), Err(Unanswered));
+        let after = core.memory().owned(&pane()).unwrap().unwrap();
+        assert_eq!(after.state, before.state);
+        assert_eq!(after.attempt, Attempt::Uncertain);
+    }
+
+    #[test]
+    fn rejected_prompt_leaves_the_pane_unchanged() {
+        let mut core = Core::new(seeded());
+        let before = core.memory().owned(&pane()).expect("read").expect("owned");
+        assert_eq!(
+            core.prompt(
+                pane(),
+                Text("hello".into()),
+                ExternalResult::Unobserved(nexus::Unobserved::Rejected(
+                    nexus::Rejection::Unadmitted,
+                )),
+            ),
+            Err(nexus::Unobserved::Rejected(nexus::Rejection::Unadmitted)),
+        );
+        assert_eq!(
+            core.memory().owned(&pane()).expect("read").expect("owned"),
+            before
+        );
+    }
+
+    #[test]
+    fn unanswered_listing_returns_reason_without_reconciling() {
+        let mut core = Core::new(seeded());
+        assert_eq!(
+            core.list(
+                pane().session,
+                Protected::default(),
+                ExternalResult::Unobserved(nexus::Unobserved::Unanswered),
+            ),
+            Err(nexus::Unobserved::Unanswered)
+        );
+        assert_eq!(
+            core.memory()
+                .owned(&pane())
+                .expect("read")
+                .expect("owned")
+                .state,
+            State::Open
+        );
+    }
+
+    #[test]
     fn unknown_pane_stops_before_external_result_matters() {
         let mut core = Core::new(InMemory::default());
         assert_eq!(
-            core.prompt(pane(), Text("hello".into()), ExternalResult::Succeeded(())),
+            core.prompt(pane(), Text("hello".into()), ExternalResult::Succeeded(()))
+                .unwrap(),
             Outcome::Unknown(pane())
         );
     }
@@ -916,7 +1032,12 @@ mod tests {
         };
         let mut core = Core::new(seeded());
         assert_eq!(
-            core.prompt(pane(), Text("hello".into()), ExternalResult::Refused(refusal.clone())),
+            core.prompt(
+                pane(),
+                Text("hello".into()),
+                ExternalResult::Refused(refusal.clone())
+            )
+            .unwrap(),
             Outcome::Refused(refusal)
         );
     }
@@ -925,11 +1046,16 @@ mod tests {
     fn uncertainty_is_bounded_by_the_owned_pane() {
         let mut core = Core::new(seeded());
         assert_eq!(
-            core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain),
+            core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain)
+                .unwrap(),
             Outcome::Uncertain
         );
         assert_eq!(
-            core.memory().owned(&pane()).expect("read").expect("owned").attempt,
+            core.memory()
+                .owned(&pane())
+                .expect("read")
+                .expect("owned")
+                .attempt,
             Attempt::Uncertain
         );
     }
@@ -938,11 +1064,13 @@ mod tests {
     fn repeated_uncertainty_remains_one_owned_pane_fact() {
         let mut core = Core::new(seeded());
         assert_eq!(
-            core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain),
+            core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain)
+                .unwrap(),
             Outcome::Uncertain
         );
         assert_eq!(
-            core.press(pane(), Keys(vec!["x".into()]), ExternalResult::Uncertain),
+            core.press(pane(), Keys(vec!["x".into()]), ExternalResult::Uncertain)
+                .unwrap(),
             Outcome::Uncertain
         );
         let owned = core.memory().owned(&pane()).expect("read").expect("owned");
@@ -954,7 +1082,9 @@ mod tests {
         let mut memory = InMemory::default();
         memory.store_pending(pending());
         let mut core = Core::new(RefusingMemory::new(memory, Call::FinishCreated));
-        let outcome = core.create(creation_id(), ExternalResult::Succeeded(pane()));
+        let outcome = core
+            .create(creation_id(), ExternalResult::Succeeded(pane()))
+            .unwrap();
         assert!(matches!(
             outcome,
             Outcome::StoreRefused(StoreRefusal {
@@ -967,7 +1097,13 @@ mod tests {
     #[test]
     fn uncertainty_store_refusal_is_distinct() {
         let mut core = Core::new(RefusingMemory::new(seeded(), Call::StoreAttempt));
-        let outcome = core.press(pane(), Keys(vec!["x".into()]), ExternalResult::Uncertain);
+        let outcome = core
+            .press(
+                pane(),
+                Keys(vec!["x".into()]),
+                ExternalResult::Unobserved(nexus::Unobserved::Unanswered),
+            )
+            .unwrap();
         assert!(matches!(
             outcome,
             Outcome::StoreRefused(StoreRefusal {
@@ -980,7 +1116,13 @@ mod tests {
     #[test]
     fn absence_becomes_dead_only_on_complete_successful_listing() {
         let mut core = Core::new(seeded());
-        let outcome = core.list(Session("v1".into()), Protected::default(), ExternalResult::Succeeded(vec![]));
+        let outcome = core
+            .list(
+                Session("v1".into()),
+                Protected::default(),
+                ExternalResult::Succeeded(vec![]),
+            )
+            .unwrap();
         assert_eq!(
             outcome,
             Outcome::Listed(vec![Known {
@@ -993,7 +1135,10 @@ mod tests {
     }
 
     fn observed(state: State) -> ExternalResult<Vec<PaneObservation>> {
-        ExternalResult::Succeeded(vec![PaneObservation { pane: pane(), state }])
+        ExternalResult::Succeeded(vec![PaneObservation {
+            pane: pane(),
+            state,
+        }])
     }
 
     fn known_of(state: State) -> Known {
@@ -1049,7 +1194,10 @@ mod tests {
             .subscribe(&pane().session, Capacity(8))
             .expect("Memory gives the panes");
         assert!(feed.is_some(), "the first stream starts the feed");
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
     }
 
     #[tokio::test]
@@ -1059,39 +1207,75 @@ mod tests {
         let Subscription { mut stream, .. } = core
             .subscribe(&pane().session, Capacity(8))
             .expect("Memory gives the panes");
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Busy)), Outcome::Listed(_)));
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Busy)), Outcome::Listed(_)));
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Idle)), Outcome::Listed(_)));
-        assert_eq!(core.close(pane(), ExternalResult::Succeeded(())), Outcome::Done);
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Busy))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Busy))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Idle))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
+        assert_eq!(
+            core.close(pane(), ExternalResult::Succeeded(())).unwrap(),
+            Outcome::Done
+        );
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
         assert_eq!(stream.next().await, Some(frame_of(State::Busy)));
         assert_eq!(stream.next().await, Some(frame_of(State::Idle)));
         assert_eq!(stream.next().await, Some(frame_of(State::Dead)));
         let late = core
             .subscribe(&pane().session, Capacity(8))
             .expect("a second stream opens on the Publisher");
-        assert!(late.feed.is_none(), "one Publisher and one feed per session");
+        assert!(
+            late.feed.is_none(),
+            "one Publisher and one feed per session"
+        );
         let mut late = late.stream;
-        assert_eq!(late.next().await, Some(signal::Frame::Opened(Panes(Vec::new()))));
+        assert_eq!(
+            late.next().await,
+            Some(signal::Frame::Opened(Panes(Vec::new())))
+        );
     }
 
     #[tokio::test]
     async fn the_list_answer_and_the_published_change_are_the_one_reconciled_known() {
         use futures_util::StreamExt;
         let mut memory = seeded();
-        assert_eq!(memory.store_attempt(&pane(), Attempt::Uncertain), Answer::Succeeded);
+        assert_eq!(
+            memory.store_attempt(&pane(), Attempt::Uncertain),
+            Answer::Succeeded
+        );
         let mut core = Core::new(memory);
         let Subscription { mut stream, .. } = core
             .subscribe(&pane().session, Capacity(8))
             .expect("Memory gives the panes");
-        let outcome = core.list(pane().session, Protected::default(), observed(State::Open));
+        let outcome = core
+            .list(pane().session, Protected::default(), observed(State::Open))
+            .unwrap();
         assert_eq!(outcome, Outcome::Listed(vec![known_of(State::Open)]));
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(Panes(vec![Known {
-            attempt: Attempt::Uncertain,
-            ..known_of(State::Open)
-        }]))));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(Panes(vec![Known {
+                attempt: Attempt::Uncertain,
+                ..known_of(State::Open)
+            }])))
+        );
         assert_eq!(stream.next().await, Some(frame_of(State::Open)));
-        let stored = core.memory().owned(&pane()).expect("memory answers").expect("owned");
+        let stored = core
+            .memory()
+            .owned(&pane())
+            .expect("memory answers")
+            .expect("owned");
         assert_eq!(Known::from(&stored), known_of(State::Open));
     }
 
@@ -1103,11 +1287,25 @@ mod tests {
             .subscribe(&pane().session, Capacity(1))
             .expect("Memory gives the panes");
         for state in [State::Busy, State::Idle, State::Busy] {
-            assert!(matches!(core.list(pane().session, Protected::default(), observed(state)), Outcome::Listed(_)));
+            assert!(matches!(
+                core.list(pane().session, Protected::default(), observed(state))
+                    .unwrap(),
+                Outcome::Listed(_)
+            ));
         }
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
-        assert_eq!(stream.next().await, Some(signal::Frame::Lagged(panes_of(State::Busy))));
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Idle)), Outcome::Listed(_)));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Lagged(panes_of(State::Busy)))
+        );
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Idle))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
         assert_eq!(stream.next().await, Some(frame_of(State::Idle)));
     }
 
@@ -1118,9 +1316,19 @@ mod tests {
         let Subscription { mut stream, .. } = core
             .subscribe(&pane().session, Capacity(8))
             .expect("Memory gives the panes");
-        assert!(matches!(core.close(pane(), ExternalResult::Succeeded(())), Outcome::StoreRefused(_)));
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Idle)), Outcome::Listed(_)));
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
+        assert!(matches!(
+            core.close(pane(), ExternalResult::Succeeded(())).unwrap(),
+            Outcome::StoreRefused(_)
+        ));
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Idle))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
         assert_eq!(stream.next().await, Some(frame_of(State::Idle)));
     }
 
@@ -1137,8 +1345,11 @@ mod tests {
             Label("mind/designer".into()),
             ExternalResult::Succeeded(State::Open),
         );
-        assert_eq!(started, Outcome::Done);
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
+        assert_eq!(started.unwrap(), Outcome::Done);
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
         assert_eq!(
             stream.next().await,
             Some(signal::Frame::Changed(Known {
@@ -1155,10 +1366,31 @@ mod tests {
         let Subscription { mut stream, .. } = core
             .subscribe(&pane().session, Capacity(8))
             .expect("Memory gives the panes");
-        assert_eq!(core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain), Outcome::Uncertain);
-        assert_eq!(core.prompt(pane(), Text("hello".into()), ExternalResult::Uncertain), Outcome::Uncertain);
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Open)), Outcome::Listed(_)));
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
+        assert_eq!(
+            core.prompt(
+                pane(),
+                Text("hello".into()),
+                ExternalResult::Unobserved(nexus::Unobserved::Unanswered)
+            ),
+            Err(nexus::Unobserved::Unanswered)
+        );
+        assert_eq!(
+            core.prompt(
+                pane(),
+                Text("hello".into()),
+                ExternalResult::Unobserved(nexus::Unobserved::Unanswered)
+            ),
+            Err(nexus::Unobserved::Unanswered)
+        );
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Open))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
         assert_eq!(
             stream.next().await,
             Some(signal::Frame::Changed(Known {
@@ -1180,14 +1412,30 @@ mod tests {
             .subscribe(&pane().session, Capacity(8))
             .expect("a second stream opens on the Publisher");
         let other = Session("other".into());
-        let _third = core.subscribe(&other, Capacity(8)).expect("an empty session subscribes");
+        let _third = core
+            .subscribe(&other, Capacity(8))
+            .expect("an empty session subscribes");
         for state in [State::Busy, State::Idle] {
-            assert!(matches!(core.list(pane().session, Protected::default(), observed(state)), Outcome::Listed(_)));
+            assert!(matches!(
+                core.list(pane().session, Protected::default(), observed(state))
+                    .unwrap(),
+                Outcome::Listed(_)
+            ));
         }
         assert_eq!(core.resize(Capacity(1)), Reached(3));
-        assert_eq!(stream.next().await, Some(signal::Frame::Opened(panes_of(State::Open))));
-        assert_eq!(stream.next().await, Some(signal::Frame::Lagged(panes_of(State::Idle))));
-        assert!(matches!(core.list(pane().session, Protected::default(), observed(State::Busy)), Outcome::Listed(_)));
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Opened(panes_of(State::Open)))
+        );
+        assert_eq!(
+            stream.next().await,
+            Some(signal::Frame::Lagged(panes_of(State::Idle)))
+        );
+        assert!(matches!(
+            core.list(pane().session, Protected::default(), observed(State::Busy))
+                .unwrap(),
+            Outcome::Listed(_)
+        ));
         assert_eq!(stream.next().await, Some(frame_of(State::Busy)));
     }
 
@@ -1195,13 +1443,18 @@ mod tests {
     fn the_last_stream_takes_the_publisher_and_ends_the_feed() {
         let mut core = Core::new(seeded());
         let first = core.subscribe(&pane().session, Capacity(8)).expect("first");
-        let second = core.subscribe(&pane().session, Capacity(8)).expect("second");
+        let second = core
+            .subscribe(&pane().session, Capacity(8))
+            .expect("second");
         let mut feed = first.feed.expect("the first stream starts the feed");
         assert!(second.feed.is_none());
         assert_eq!(core.publication_count(), 1);
         core.unsubscribe(&pane().session);
         assert_eq!(core.publication_count(), 1);
-        assert_eq!(feed.try_recv(), Err(tokio::sync::oneshot::error::TryRecvError::Empty));
+        assert_eq!(
+            feed.try_recv(),
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+        );
         core.unsubscribe(&pane().session);
         assert_eq!(core.publication_count(), 0);
         assert_eq!(feed.try_recv(), Ok(()), "the last stream ends the feed");
@@ -1224,21 +1477,39 @@ mod tests {
             attempt: Attempt::Uncertain,
         });
         let mut core = Core::new(memory);
-        let Subscription { mut stream, .. } =
-            core.subscribe(&pane().session, Capacity(8)).expect("subscribes");
-        assert!(matches!(stream.next().await, Some(signal::Frame::Opened(_))));
+        let Subscription { mut stream, .. } = core
+            .subscribe(&pane().session, Capacity(8))
+            .expect("subscribes");
+        assert!(matches!(
+            stream.next().await,
+            Some(signal::Frame::Opened(_))
+        ));
         let protected = Protected(HashSet::from([uncertain.clone()]));
         // The protected pane is absent from the listing, and is not counted dead.
-        let outcome = core.list(pane().session, protected.clone(), observed(State::Busy));
-        let Outcome::Listed(known) = outcome else { panic!("listed") };
-        let kept = known.iter().find(|known| known.pane == uncertain).expect("listed");
-        assert_eq!((kept.state.clone(), kept.attempt.clone()), (State::Busy, Attempt::Uncertain));
+        let outcome = core
+            .list(pane().session, protected.clone(), observed(State::Busy))
+            .unwrap();
+        let Outcome::Listed(known) = outcome else {
+            panic!("listed")
+        };
+        let kept = known
+            .iter()
+            .find(|known| known.pane == uncertain)
+            .expect("listed");
+        assert_eq!(
+            (kept.state.clone(), kept.attempt.clone()),
+            (State::Busy, Attempt::Uncertain)
+        );
         let stored = core.memory().owned(&uncertain).unwrap().expect("owned");
-        assert_eq!((stored.state, stored.attempt), (State::Busy, Attempt::Uncertain));
+        assert_eq!(
+            (stored.state, stored.attempt),
+            (State::Busy, Attempt::Uncertain)
+        );
         // Only the reconciled pane moved; the protected one published nothing.
         assert_eq!(stream.next().await, Some(frame_of(State::Busy)));
         assert!(matches!(
-            core.list(pane().session, protected, observed(State::Idle)),
+            core.list(pane().session, protected, observed(State::Idle))
+                .unwrap(),
             Outcome::Listed(_)
         ));
         assert_eq!(stream.next().await, Some(frame_of(State::Idle)));

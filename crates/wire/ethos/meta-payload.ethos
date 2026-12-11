@@ -1,6 +1,6 @@
 Library
 []                                                     ; imports
-[ Input.core_meta_capsule_nexus:Input                    ; types
-  Output.core_meta_capsule_nexus:Output ]
+[ Input.:core_meta_capsule_nexus:Input                    ; types
+  Output.:core_meta_capsule_nexus:Output ]
 []                                                     ; traits
 []                                                     ; associations

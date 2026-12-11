@@ -5,19 +5,15 @@
 The Nexus core receives and returns generated binary Signal values. It has no
 Datom, JSON, command-line, or process dependency. The translator owns the
 external herdr JSON and command line. `crates/emission/ethos/emission.ethos`
-is an Emission root: its one emission, `Herdr`, is the herdr command line as a
-type, and its outcome, `ExternalOutcome`, is what the translator observed; the
-translator implements `Emittable<Runtime> for Herdr`. A lane that fails is the
-outcome past the last emission, `LaneFailed`, apart from every outcome the
-world answered.
+is an Emission root. Its HerdrCall carries a command and the execution
+settings captured for it. Its ExternalOutcome records what the translator
+observed; a lane failure is returned separately as Unobserved. The operations
+and their outcomes are plain Library types, matched by the daemon.
 
-Ethos-zero emits the Rust root names `Input` and `Output` for a Signal, as the
-vision calls them, with its `Answering` and `Answerable` traits beside them.
-
-## Memory
+## Matrix
 
 `InMemory` is a process-lifetime proof backend. It is nondurable and offers no
-restart recovery. `ethos/memory.ethos` declares the owned-pane and
+restart recovery. The Matrix in `ethos/memory.ethos` declares the owned-pane and
 reconciliation records and the standard `Answer` returned by every change;
 the pinned generator output is checked in every Nix test run. Reads return
 typed snapshots separately. The `Memory` trait is the persistence boundary. Tests use a
@@ -67,60 +63,25 @@ separate. Internal failures never receive invented exit codes.
 
 ## Configuration and placement
 
-The Nexus and translator each own a partial configuration. One flat typed
-`Set` validates and applies one field; refusal preserves the previous partial
-snapshot. The Nexus owns start, polling, frame-capacity, transport and
-subscriber-capacity limits; the subscriber capacity is the capacity a session's
-Publisher is made with, held by the Capsule actor alone: a Configure of it sets
-the actor's capacity and resizes every session's Publisher in the actor's turn,
-each open stream following it, so a Subscribe that read its configuration
-earlier still opens at the capacity held now. One more than the capacity behind
-is handed `Lagged` with the panes as they stand and goes on.
-The translator owns the herdr path, call timeout, output limit and text budget.
-Each process reports the fields it still awaits and becomes ready only when
-all of its fields are present and their cross-field constraints hold. Defaults
-are deployment data, not Rust literals. Each attempt captures the fields it
-uses without holding Memory across external I/O.
+The Nexus owns the configuration. A meta Configure validates one Set;
+refusal preserves the previous snapshot. A ready configuration supplies
+the Herdr program, the call and Start timeouts, the output limit, polling,
+frame and transport bounds, and the subscriber capacity. Changing the latter
+also resizes existing session publishers. The Capsule stores a configured
+text budget, but the train serving still parses each request under the
+limits in the translator bootstrap.
 
-A launcher selects one `Place` from its typed registry and supplies exactly one
-typed binary bootstrap carrying the place and admission limits. Admission
-includes a positive deployment-chosen accept retry delay: recoverable resource
-pressure waits by that delay, while an invalid listener ends the owning
-process visibly. Each metaflow
-has separate public and meta translator sockets and separate public and meta
-Nexus sockets. The selected place is immutable for each bound process. The CLI
-takes a metaflow name and the launcher-supplied
-registry path; it does not discover sockets through an environment variable or
-a hard-coded home directory.
-
-The meta surfaces are admitted under bootstrap limits before runtime settings
-exist. Public service becomes ready only after the owning process has a
-complete valid configuration. The public text and emission lanes share the
-public translator socket; meta text has its own translator socket. Every lane
-checks the peer UID at the same-login boundary.
+The pair launches at one Place. Its meta socket is available before the
+Nexus is ready; the public Nexus listener opens when the required fields
+are set. Each emission carries its execution settings across the socket;
+no configuration lock is held during the external call.
 
 ## The Nexus sockets speak exchanges
 
-Both Nexus sockets, public and meta, speak `signal`'s exchange layer. The
-querying side greets a connection once with the digest of its call contract's
-authored source (`crates/wire/ethos/public-call.ethos` or `meta-call.ethos`);
-a peer built from another source is refused and the connection closes. After
-the greeting the connection carries any number of exchanges, each opened by the
-querying side with an identifier it mints and a query that is the Call with its
-Caller: `public_call::Input` or `meta_call::Input`, the envelope and the
-identity as they were. Every frame the Nexus sends names its exchange.
-
-A one-answer input is answered by one `Delivery::Answer` on its exchange, and
-the exchange ends with it. A Subscribe is an exchange that goes on answering,
-one Answer per frame of its stream, `Subscribed.Stream<Panes Known>`:
-`Opened` first, with the panes the Capsule holds in the session that are not
-Dead, whoever owns them; then each pane that moved as `Changed`, its `Known`
-whole; and `Lagged` with the panes anew
-for a subscriber that fell more than the subscriber capacity behind, which goes
-on from them. A refused Subscribe is answered once, `SubscribeRefused`.
-Observing is open; acting stays the owner's. A subscription withdrawn with its
-peer's binding closes its connection; the querying side unsubscribes by
-abandoning the exchange or closing the connection.
+Both Nexus sockets speak one exchange per connection. The querying side
+greets with the digest of the call contract and sends the Call with its
+Caller. A one-shot query ends after its answer; a subscription receives its
+stream on that connection. An unbound public peer is answered UnboundPeer.
 
 The Capsule's state is owned by one Kameo actor on the daemon's tokio runtime:
 Memory, each pane's owner in its record, reservations and revisions, and for
@@ -135,51 +96,13 @@ stream. While it lives, the session's feed observes the session with List's
 herdr calls once per polling interval and reconciles what it sees into Memory,
 whose changes are published; the feed ends when the Publisher is dropped.
 
-The public socket answers each exchange on a task of its own, so several
-calls and subscriptions share one connection; a subscription's task is woken by
-its stream's next frame or by its closing, never by a timer; the authority is the
-connection's, taken from its peer credentials at accept, and each Call's Caller
-is checked against it. The greeting must arrive within the transport timeout;
-after it a connection may be quiet. The meta socket is served the same way,
-its connections side by side on the runtime, each frame within the
-bootstrap admission's deadline; its contract has no subscription, so each
-Configure is answered once and ended.
-
-This serving is every Nexus's, written once in the nexus repository:
-`nexus-serving` holds the listeners, the paired-peer admission, the meta and
-public exchange loops and the emission lane, `nexus-exchange` the framing,
-the socket names and the lanes, and `nexus-querying` the translator's
-querying end. The Capsule writes only its bodies: the meta Call answered by
-configuring (`MetaAnswering`), the public Call admitted, attempted and
-answered (`PublicServing`), and the peers a meta Configure binds
-(`PeerAdmitting`).
-
-The translator's side is every translator's too, written once in the
-translator repository: `translator-client` holds the CLIs' text lanes,
-the socket of each named after the Nexus in the place's runtime directory,
-and `translator-serving` both translator sockets, the Caller from
-SO_PEERCRED and the foreign-login refusal, readiness, text read within a
-budget, the Call carried to the Nexus and every answer written back until
-the Nexus ends the exchange, the meta split, the emission lane, the
-translator's bootstrap frame and the pair launcher, which writes the core
-its `NexusBootstrap` with a fresh instance identifier and ends both
-processes when it is told to end, by SIGTERM or SIGINT, or when either
-ends. Every exchange ends,
-a one-answer exchange after its answer, so a refused Subscribe ends with its
-refusal and its CLI exits after printing it. A CLI takes its datom alone,
-`capsule '<datom>'` and `capsule-meta '<datom>'`: its place is the one
-`$XDG_CONFIG_HOME/nexus/capsule.datom` (`~/.config/nexus/capsule.datom`)
-names, `{ <place-name> }`, and a configuration missing, unreadable or
-invalid is refused naming the file, exit 2, with nothing sent. The Capsule
-writes only its bodies, on `CapsuleTranslator`: its public contract
-(`PublicTranslating`), its own four settings answered, the text budget
-starting at the bootstrap's text limits, and the rest forwarded as a
-`CoreSet`, the Nexus's readiness answered with the translator's own
-settings still awaited merged in first (`MetaTranslating`), and a herdr
-call made for an emission (`EmissionAnswering`). An emission whose lane
-failed is its output's `LaneFailed`, apart from every outcome the world
-answered: the translator not reached or declining is unavailable, an
-answer not read is uncertain, and neither reads as a pane already gone.
+The shared nexus-serving layer serves public and meta connections on the
+runtime. Capsule supplies the principal for an admitted exchange and the
+body of the query. The shared translator-serving layer reads text within
+the bootstrap budget, attaches the Caller, and writes the answers back.
+The Capsule translator implements the ordinary, meta and emission bodies.
+The CLIs take a datom alone and use the place named in the component's
+configuration file. The pair launcher ends both processes when either exits.
 
 ## External calls
 

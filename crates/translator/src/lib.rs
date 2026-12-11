@@ -1,4 +1,4 @@
-//! The Capsule Nexus's translator: its own settings and the herdr calls it
+//! The Capsule Nexus's translator: the herdr calls it
 //! makes for the Nexus, the bodies it writes for the serving every
 //! translator shares (`translator-serving`), and its CLIs on the client end
 //! (`translator-client`).

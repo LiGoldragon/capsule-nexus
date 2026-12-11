@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-core"
-version = "0.12.0"
+version = "0.12.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -15,8 +15,8 @@ datom = [
 ]
 
 [dependencies]
-datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
-protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optional = true }
+datom-codec = { workspace = true, optional = true }
+protos = { workspace = true, optional = true }
 signal-capsule-nexus.workspace = true
 signal.workspace = true
 nexus.workspace = true

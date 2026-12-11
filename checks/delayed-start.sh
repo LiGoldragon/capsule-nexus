@@ -76,6 +76,9 @@ printf '{ one }\n' >"$configuration"
 "$meta" 'Configure.SubscriberCapacity.8' >/dev/null
 "$meta" 'Configure.TransportTimeout.50' | grep -q Ready
 
+# Stored and answered by the Nexus. The ordinary parser still uses the
+# startup limits, so the nested Create below is not bounded by { 1 1 }.
+"$meta" 'Configure.TextBudget.{ 1 1 }' | tr -s '[:space:]' ' ' | grep -q 'Nexus Ready'
 "$public" "Create.{ main $workspace [] }" | grep -q 'Created.Created'
 began=$(date +%s%3N)
 "$public" 'Start.{ { main w:p } { probe Codex Configured [] } label }' \

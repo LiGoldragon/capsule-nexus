@@ -1,5 +1,13 @@
 # Upgrades
 
+## 0.12.1 — Ethos Zero 36 and the single-codec serving train
+
+All six members move together. Rebuild the daemon, translator and clients as a pair: the internal call contracts, bootstrap and exchange framing changed. Capsule now uses ordinary contract 5.0.0 and meta contract 2.0.2 on Signal 13. The Operation declaration is a Library of the same types, still matched by hand. The former Memory root is a Matrix. The pane owner, pending creation and change answer keep their record layouts. 0.12.0 has no on-disk store to reopen.
+
+The Nexus now keeps the Herdr path, process limits and configured text budget. It binds execution settings into each emission; the translator no longer keeps a configuration of its own. **Configure.TextBudget is validated, stored in the in-memory Matrix and answered, but does not change parsing limits.** Ordinary and meta text are read under bootstrap limits. Do not deploy this revision pending the live-budget decision (xw0p).
+
+An unbound public peer gets `UnboundPeer`, with no pane operation performed. A failed emission lane answers `Unobserved` with its actual reason: unsubmitted, rejected before execution, or submitted but unanswered. It is neither a Herdr refusal nor an observed success. Each Signal connection now carries one exchange.
+
 ## 0.12.0 — one version for the whole Nexus; the owner in the pane's record; the Emission root; the configuration keeper
 
 Every member moves to 0.12.0, each written in its own manifest: core and
