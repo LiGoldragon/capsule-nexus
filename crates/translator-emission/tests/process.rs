@@ -1,15 +1,26 @@
-use capsule_nexus_translator::runner::{run, RunError};
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
+use translator_emission::{Captured, Emittable, ProcessCall, RunError};
 
-fn shell(
-    script: &str,
-    timeout: Duration,
-    limit: usize,
-) -> Result<capsule_nexus_translator::runner::Captured, RunError> {
+fn run(
+    executable: &Path,
+    arguments: &[OsString],
+    deadline: Instant,
+    output_limit: usize,
+) -> Result<Captured, RunError> {
+    ProcessCall {
+        executable,
+        arguments,
+        deadline,
+        output_limit,
+    }
+    .emit()
+}
+
+fn shell(script: &str, timeout: Duration, limit: usize) -> Result<Captured, RunError> {
     run(
         Path::new("/bin/sh"),
         &[OsString::from("-c"), OsString::from(script)],

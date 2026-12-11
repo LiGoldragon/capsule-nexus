@@ -1,3 +1,13 @@
+// The generated argument declarations name their owning contract by its crate name.
+#[cfg(feature = "herdr")]
+extern crate self as emission_capsule_nexus;
+
+#[cfg(feature = "herdr")]
+#[path = "generated/argument.rs"]
+pub mod argument;
+#[cfg(feature = "herdr")]
+mod herdr;
+
 #[path = "generated/emission.rs"]
 mod generated;
 pub use generated::*;

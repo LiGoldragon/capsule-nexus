@@ -1,5 +1,13 @@
 # Upgrades
 
+## Astra translator proof — not deployed
+
+Translator 0.10.1-astra.1 moves Herdr execution settings into the Nexus
+and supplies the translator with a complete typed call per emission. Both
+ends of the pair must be built from this branch: the private emission and
+core-meta contracts changed. Public and meta CLI inputs did not. The three
+external execution settings now answer with Nexus as their owner.
+
 ## 0.10.0 — the shared layer's 0.3.0: the meta socket on the runtime, the launcher ends its pair when told to
 
 The translator and the wire move to 0.10.0, the daemon to 0.9.0 and

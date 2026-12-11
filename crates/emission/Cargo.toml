@@ -1,15 +1,19 @@
 [package]
 name = "emission-capsule-nexus"
-version = "0.6.0"
+version = "0.7.0-astra.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [features]
 default = []
+herdr = ["dep:translator-emission", "dep:serde", "dep:serde_json"]
 datom = ["signal-capsule-nexus/datom", "nexus-exchange/datom", "dep:datom-codec", "dep:protos"]
 
 [dependencies]
+translator-emission = { path = "../translator-emission", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optional = true }
 nexus-exchange.workspace = true

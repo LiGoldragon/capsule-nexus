@@ -8,6 +8,9 @@
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub enum CoreSet {
+    HerdrPath(meta_signal_capsule_nexus::PathValue),
+    CallTimeout(meta_signal_capsule_nexus::Timeout),
+    OutputLimit(meta_signal_capsule_nexus::ByteLimit),
     StartTimeout(meta_signal_capsule_nexus::Timeout),
     Polling(meta_signal_capsule_nexus::Timeout),
     FrameCapacity(meta_signal_capsule_nexus::ByteLimit),

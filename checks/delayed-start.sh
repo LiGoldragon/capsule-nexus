@@ -87,4 +87,22 @@ ended=$(date +%s%3N)
 "$public" 'Start.{ { main w:p } { probe Codex Configured [] } label }' \
   | grep -q Uncertain
 
+nexus_ready() {
+  tr '\n' ' ' | grep -Eq '^Configured\.\{.*[[:space:]]Nexus[[:space:]]+Ready[[:space:]]*\}'
+}
+
+# Change the executable and cap through the live meta socket. Each new Create
+# crosses the same pair; a stale translator setting cannot produce these ids.
+sed 's/w:p/w:replacement/g' "$base/herdr-fixture" >"$base/replacement"
+chmod +x "$base/replacement"
+"$meta" "Configure.HerdrPath.$base/replacement" | nexus_ready
+"$meta" 'Configure.HerdrPath.relative' | grep -q ConfigureRefused
+"$public" "Create.{ changed $workspace [] }" | grep -q 'w:replacement'
+"$meta" 'Configure.OutputLimit.1' | nexus_ready
+"$public" "Create.{ limited $workspace [] }" | grep -q Uncertain
+"$meta" 'Configure.OutputLimit.1048576' | nexus_ready
+"$meta" "Configure.HerdrPath.$base/herdr-fixture" | nexus_ready
+"$public" "Create.{ restored $workspace [] }" | grep -q 'w:p'
+
 echo DELAYED_START_OK
+echo EMISSION_RECONFIGURATION_OK

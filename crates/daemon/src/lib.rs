@@ -1064,7 +1064,10 @@ impl ExternalEmitter for SocketEmitter {
         herdr: emission_capsule_nexus::Herdr,
     ) -> EmissionResult {
         let emitted = self.lane.emit::<_, emission_capsule_nexus::Output>(
-            &emission_capsule_nexus::Input::Emit(herdr),
+            &emission_capsule_nexus::Input::Emit(emission_capsule_nexus::HerdrCall {
+                herdr_execution: configuration.herdr_execution.clone(),
+                herdr,
+            }),
             configuration.transport_timeout,
             configuration.frame_capacity_bytes,
         );
@@ -1348,6 +1351,7 @@ fn join_listings(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadyCoreConfiguration {
+    pub herdr_execution: emission_capsule_nexus::HerdrExecution,
     pub polling: Duration,
     pub start_timeout: Duration,
     pub frame_capacity_bytes: usize,
@@ -1356,11 +1360,32 @@ pub struct ReadyCoreConfiguration {
 
 #[derive(Clone, Default)]
 struct PartialConfiguration {
+    program: Option<emission_capsule_nexus::Program>,
+    call_timeout: Option<emission_capsule_nexus::Timeout>,
+    output_limit: Option<emission_capsule_nexus::OutputLimit>,
     polling: Option<Duration>,
     start_timeout: Option<Duration>,
     frame_capacity_bytes: Option<usize>,
     transport_timeout: Option<Duration>,
     subscriber_capacity: Option<usize>,
+}
+
+impl PartialConfiguration {
+    /// A public attempt receives exactly one complete configuration.
+    fn snapshot(&self) -> Option<ReadyCoreConfiguration> {
+        self.subscriber_capacity?;
+        Some(ReadyCoreConfiguration {
+            herdr_execution: emission_capsule_nexus::HerdrExecution {
+                program: self.program.clone()?,
+                timeout: self.call_timeout?,
+                output_limit: self.output_limit?,
+            },
+            polling: self.polling?,
+            start_timeout: self.start_timeout?,
+            frame_capacity_bytes: self.frame_capacity_bytes?,
+            transport_timeout: self.transport_timeout?,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -1439,6 +1464,27 @@ impl ConfigurationStore {
             .clone();
         let applied = setting.clone();
         let (name, valid) = match setting {
+            core_meta_capsule_nexus::CoreSet::HerdrPath(value) => (
+                SettingName::HerdrPath,
+                std::path::Path::new(&value.0)
+                    .is_absolute()
+                    .then(|| candidate.program = Some(emission_capsule_nexus::Program(value.0)))
+                    .is_some(),
+            ),
+            core_meta_capsule_nexus::CoreSet::CallTimeout(value) => (
+                SettingName::CallTimeout,
+                checked_duration(value.0)
+                    .map(|_| candidate.call_timeout = Some(emission_capsule_nexus::Timeout(value.0)))
+                    .is_some(),
+            ),
+            core_meta_capsule_nexus::CoreSet::OutputLimit(value) => (
+                SettingName::OutputLimit,
+                usize::try_from(value.0)
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .map(|_| candidate.output_limit = Some(emission_capsule_nexus::OutputLimit(value.0)))
+                    .is_some(),
+            ),
             core_meta_capsule_nexus::CoreSet::StartTimeout(value) => (
                 SettingName::StartTimeout,
                 checked_duration(value.0)
@@ -1492,27 +1538,7 @@ impl ConfigurationStore {
             }));
         }
         let readiness = readiness(&candidate);
-        let validated = match (
-            &candidate.polling,
-            &candidate.start_timeout,
-            &candidate.frame_capacity_bytes,
-            &candidate.transport_timeout,
-            &candidate.subscriber_capacity,
-        ) {
-            (
-                Some(polling),
-                Some(start_timeout),
-                Some(frame_capacity_bytes),
-                Some(transport_timeout),
-                Some(_),
-            ) => Some(ReadyCoreConfiguration {
-                polling: *polling,
-                start_timeout: *start_timeout,
-                frame_capacity_bytes: *frame_capacity_bytes,
-                transport_timeout: *transport_timeout,
-            }),
-            _ => None,
-        };
+        let validated = candidate.snapshot();
         if validated.is_some()
             && self
                 .current
@@ -1694,6 +1720,15 @@ impl ConfigurationStore {
 fn readiness(candidate: &PartialConfiguration) -> meta_signal_capsule_nexus::Readiness {
     use meta_signal_capsule_nexus::{Readiness, SettingName};
     let mut awaiting = Vec::new();
+    if candidate.program.is_none() {
+        awaiting.push(SettingName::HerdrPath);
+    }
+    if candidate.call_timeout.is_none() {
+        awaiting.push(SettingName::CallTimeout);
+    }
+    if candidate.output_limit.is_none() {
+        awaiting.push(SettingName::OutputLimit);
+    }
     if candidate.start_timeout.is_none() {
         awaiting.push(SettingName::StartTimeout);
     }
@@ -1905,6 +1940,11 @@ mod tests {
 
     fn test_configuration() -> Arc<ReadyCoreConfiguration> {
         Arc::new(ReadyCoreConfiguration {
+            herdr_execution: emission_capsule_nexus::HerdrExecution {
+                program: emission_capsule_nexus::Program("/test/herdr".into()),
+                timeout: emission_capsule_nexus::Timeout(3000),
+                output_limit: emission_capsule_nexus::OutputLimit(4096),
+            },
             polling: Duration::from_millis(10),
             start_timeout: Duration::from_millis(20),
             frame_capacity_bytes: 4096,
@@ -2932,6 +2972,7 @@ mod tests {
             ExternalOutcome::Agents(vec![agent_listing(&pane, State::Busy)]),
         ]);
         let slow = Arc::new(ReadyCoreConfiguration {
+            herdr_execution: test_configuration().herdr_execution.clone(),
             polling: Duration::from_millis(100),
             start_timeout: Duration::from_millis(20),
             frame_capacity_bytes: 4096,
@@ -3010,6 +3051,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         let replacement = Arc::new(ReadyCoreConfiguration {
+            herdr_execution: test_configuration().herdr_execution.clone(),
             polling: Duration::from_millis(10),
             start_timeout: Duration::from_millis(25),
             frame_capacity_bytes: 4096,

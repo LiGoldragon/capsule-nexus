@@ -103,6 +103,16 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
+    "translator-emission" = rec {
+      packageId = "translator-emission";
+      build = internal.buildRustCrateWithFeatures {
+        packageId = "translator-emission";
+      };
+
+      # Debug support which might change between releases.
+      # File a bug if you depend on any for non-debug work!
+      debug = internal.debugCrate { inherit packageId; };
+    };
   };
 
 
@@ -329,7 +339,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.9.0";
+        version = "0.9.1-astra.1";
         edition = "2021";
         crateBin = [
           {
@@ -431,7 +441,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "0.10.0";
+        version = "0.10.1-astra.1";
         edition = "2021";
         crateBin = [
           {
@@ -479,10 +489,7 @@ rec {
           {
             name = "emission-capsule-nexus";
             packageId = "emission-capsule-nexus";
-          }
-          {
-            name = "libc";
-            packageId = "libc";
+            features = [ "herdr" ];
           }
           {
             name = "meta-signal-capsule-nexus";
@@ -496,11 +503,6 @@ rec {
             usesDefaultFeatures = false;
           }
           {
-            name = "nix";
-            packageId = "nix";
-            features = [ "fs" "poll" "process" "signal" "socket" "user" ];
-          }
-          {
             name = "protos";
             packageId = "protos";
             optional = true;
@@ -509,15 +511,6 @@ rec {
             name = "rkyv";
             packageId = "rkyv";
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-          {
-            name = "serde";
-            packageId = "serde";
-            features = [ "derive" ];
-          }
-          {
-            name = "serde_json";
-            packageId = "serde_json";
           }
           {
             name = "signal";
@@ -537,6 +530,10 @@ rec {
             name = "translator-client";
             packageId = "translator-client";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "translator-emission";
+            packageId = "translator-emission";
           }
           {
             name = "translator-serving";
@@ -641,7 +638,7 @@ rec {
       };
       "core-meta-capsule-nexus" = rec {
         crateName = "core-meta-capsule-nexus";
-        version = "0.4.0";
+        version = "0.4.1-astra.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core-meta; };
         libName = "core_meta_capsule_nexus";
@@ -770,7 +767,7 @@ rec {
       };
       "emission-capsule-nexus" = rec {
         crateName = "emission-capsule-nexus";
-        version = "0.6.0";
+        version = "0.7.0-astra.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/emission; };
         libName = "emission_capsule_nexus";
@@ -797,6 +794,17 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
+            name = "serde";
+            packageId = "serde";
+            optional = true;
+            features = [ "derive" ];
+          }
+          {
+            name = "serde_json";
+            packageId = "serde_json";
+            optional = true;
+          }
+          {
             name = "signal";
             packageId = "signal";
             usesDefaultFeatures = false;
@@ -806,11 +814,17 @@ rec {
             packageId = "signal-capsule-nexus";
             usesDefaultFeatures = false;
           }
+          {
+            name = "translator-emission";
+            packageId = "translator-emission";
+            optional = true;
+          }
         ];
         features = {
           "datom" = [ "signal-capsule-nexus/datom" "nexus-exchange/datom" "dep:datom-codec" "dep:protos" ];
+          "herdr" = [ "dep:translator-emission" "dep:serde" "dep:serde_json" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" "default" "herdr" ];
       };
       "equivalent" = rec {
         crateName = "equivalent";
@@ -3187,6 +3201,25 @@ rec {
           "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" "shared-translator/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" ];
+      };
+      "translator-emission" = rec {
+        crateName = "translator-emission";
+        version = "0.1.0";
+        edition = "2021";
+        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/translator-emission; };
+        libName = "translator_emission";
+        dependencies = [
+          {
+            name = "libc";
+            packageId = "libc";
+          }
+          {
+            name = "nix";
+            packageId = "nix";
+            features = [ "fs" "process" "signal" ];
+          }
+        ];
+
       };
       "translator-serving" = rec {
         crateName = "translator-serving";

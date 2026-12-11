@@ -60,18 +60,19 @@ separate. Internal failures never receive invented exit codes.
 
 ## Configuration and placement
 
-The Nexus and translator each own a partial configuration. One flat typed
+The Nexus owns the execution configuration. One flat typed
 `Set` validates and applies one field; refusal preserves the previous partial
-snapshot. The Nexus owns start, polling, frame-capacity, transport and
+snapshot. The Nexus owns the Herdr program, call timeout, output cap, start, polling, frame-capacity, transport and
 subscriber-capacity limits; the subscriber capacity is the capacity a session's
 Publisher is made with, held by the Capsule actor alone: a Configure of it sets
 the actor's capacity and resizes every session's Publisher in the actor's turn,
 each open stream following it, so a Subscribe that read its configuration
 earlier still opens at the capacity held now. One more than the capacity behind
 is handed `Lagged` with the panes as they stand and goes on.
-The translator owns the herdr path, call timeout, output limit and text budget.
-Each process reports the fields it still awaits and becomes ready only when
-all of its fields are present and their cross-field constraints hold. Defaults
+The v0 text front keeps only its parser budget. The Nexus reports its awaited
+fields and binds the public socket once its validated snapshot is complete.
+Each emission carries its program, timeout and output limit; no second
+configuration copy is synchronized to the translator. Defaults
 are deployment data, not Rust literals. Each attempt captures the fields it
 uses without holding Memory across external I/O.
 
@@ -165,11 +166,12 @@ refusal and its CLI exits after printing it. A CLI takes its datom alone,
 names, `{ <place-name> }`, and a configuration missing, unreadable or
 invalid is refused naming the file, exit 2, with nothing sent. The Capsule
 writes only its bodies, on `CapsuleTranslator`: its public contract
-(`PublicTranslating`), its own four settings answered, the text budget
-starting at the bootstrap's text limits, and the rest forwarded as a
-`CoreSet`, the Nexus's readiness answered with the translator's own
-settings still awaited merged in first (`MetaTranslating`), and a herdr
-call made for an emission (`EmissionAnswering`). An emission whose lane
+(`PublicTranslating`), its parser budget starting at the bootstrap's text
+limits and set locally, and every other setting forwarded as a `CoreSet`
+(`MetaTranslating`). The emission adapter restores a generated `HerdrCall`:
+its `Emittable` body uses only the call's own operands. The reusable
+`ProcessCall` runs the argv and captures the outcome; no Herdr dialect
+enters it. An emission whose lane
 failed is its output's `LaneFailed`, apart from every outcome the world
 answered: the translator not reached or declining is unavailable, an
 answer not read is uncertain, and neither reads as a pane already gone.

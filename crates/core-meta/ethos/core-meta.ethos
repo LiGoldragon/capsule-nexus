@@ -1,10 +1,13 @@
 Signal
-[ meta_signal_capsule_nexus:[ Timeout ByteLimit Readiness ConfigurationRefusal ] ; imports
+[ meta_signal_capsule_nexus:[ Timeout ByteLimit PathValue Readiness ConfigurationRefusal ] ; imports
   translator:[ PeerBinding PeerId ] ]
 [ Configure.CoreSet ]                                  ; inputs: one Nexus-owned field
 [ Configured.{ CoreSet Readiness }                     ; outputs: applied field and target readiness
   ConfigureRefused.ConfigurationRefusal ]
-[ CoreSet.[ StartTimeout.meta_signal_capsule_nexus:Timeout ; types: internal Nexus settings only
+[ CoreSet.[ HerdrPath.meta_signal_capsule_nexus:PathValue
+             CallTimeout.meta_signal_capsule_nexus:Timeout
+             OutputLimit.meta_signal_capsule_nexus:ByteLimit
+             StartTimeout.meta_signal_capsule_nexus:Timeout ; types: internal Nexus settings only
              Polling.meta_signal_capsule_nexus:Timeout
              FrameCapacity.meta_signal_capsule_nexus:ByteLimit
              TransportTimeout.meta_signal_capsule_nexus:Timeout

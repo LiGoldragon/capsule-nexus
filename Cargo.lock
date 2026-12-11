@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "0.9.0"
+version = "0.9.1-astra.1"
 dependencies = [
  "capsule-nexus-core",
  "capsule-nexus-wire",
@@ -90,24 +90,21 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "0.10.0"
+version = "0.10.1-astra.1"
 dependencies = [
  "capsule-nexus-wire",
  "core-meta-capsule-nexus",
  "datom-codec",
  "emission-capsule-nexus",
- "libc",
  "meta-signal-capsule-nexus",
  "nexus-exchange",
- "nix",
  "protos",
  "rkyv",
- "serde",
- "serde_json",
  "signal",
  "signal-capsule-nexus",
  "translator",
  "translator-client",
+ "translator-emission",
  "translator-serving",
 ]
 
@@ -141,7 +138,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "core-meta-capsule-nexus"
-version = "0.4.0"
+version = "0.4.1-astra.1"
 dependencies = [
  "datom-codec",
  "meta-signal-capsule-nexus",
@@ -185,14 +182,17 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "emission-capsule-nexus"
-version = "0.6.0"
+version = "0.7.0-astra.1"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
  "protos",
  "rkyv",
+ "serde",
+ "serde_json",
  "signal",
  "signal-capsule-nexus",
+ "translator-emission",
 ]
 
 [[package]]
@@ -908,6 +908,14 @@ dependencies = [
  "rkyv",
  "signal",
  "translator",
+]
+
+[[package]]
+name = "translator-emission"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nix",
 ]
 
 [[package]]
