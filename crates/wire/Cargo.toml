@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "0.10.0"
+version = "0.11.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -11,7 +11,7 @@ datom = [
   "dep:datom-codec",
   "dep:protos",
   "signal-capsule-nexus/datom",
-  "core-meta-capsule-nexus/datom",
+  "meta-signal-capsule-nexus/datom",
   "shared-translator/datom",
   "nexus-exchange/datom",
 ]
@@ -22,7 +22,8 @@ protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optio
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 signal = { workspace = true }
 signal-capsule-nexus = { workspace = true }
-core-meta-capsule-nexus = { path = "../core-meta" }
+meta-signal-capsule-nexus = { workspace = true }
+translator-library = { path = "../translator-library" }
 shared-translator.workspace = true
 nexus-exchange.workspace = true
 # The shared feature set requires these dependency edges in the Cargo graph.

@@ -1,0 +1,32 @@
+[package]
+name = "translator-library"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The translator library, the same for every Nexus: a program called within its bounds, the call a Nexus socket answers, and a Nexus's translator served whole."
+
+# The kinds an emission carries and the call envelope's traits are compiled
+# for every consumer, the Nexus among them. Calling a program is the
+# translator's, under `calling`; serving a translator whole reads and writes
+# text, under `text`.
+[features]
+default = []
+datom = ["dep:datom-codec", "dep:protos", "shared-translator/datom"]
+calling = ["dep:nix", "dep:libc"]
+text = ["datom", "dep:translator-serving", "dep:nexus-exchange", "dep:signal", "translator-serving/text"]
+
+[dependencies]
+datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
+protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optional = true }
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+shared-translator.workspace = true
+libc = { version = "0.2", optional = true }
+nix = { version = "0.30", features = ["fs", "process", "signal"], optional = true }
+nexus-exchange = { workspace = true, optional = true }
+signal = { workspace = true, optional = true }
+translator-serving = { workspace = true, optional = true }
+
+[[test]]
+name = "calling"
+required-features = ["calling"]

@@ -24,16 +24,6 @@ case "$normalization" in
   meta-call)
     sed -i '/^)]$/a use crate::meta_payload;' "$generated"
     ;;
-  core-meta)
-    cat >> "$generated" <<'EOF'
-/// The generated internal meta contract source.
-pub const ETHOS: &str = include_str!("../ethos/core-meta.ethos");
-
-impl signal::Contracted for Input {
-    const CONTRACT_SOURCE: &'static str = ETHOS;
-}
-EOF
-    ;;
   *) echo "unknown generated-contract normalization: $normalization" >&2; exit 1 ;;
 esac
 

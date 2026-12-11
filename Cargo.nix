@@ -83,20 +83,20 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "core-meta-capsule-nexus" = rec {
-      packageId = "core-meta-capsule-nexus";
+    "emission-capsule-nexus" = rec {
+      packageId = "emission-capsule-nexus";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "core-meta-capsule-nexus";
+        packageId = "emission-capsule-nexus";
       };
 
       # Debug support which might change between releases.
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "emission-capsule-nexus" = rec {
-      packageId = "emission-capsule-nexus";
+    "translator-library" = rec {
+      packageId = "translator-library";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "emission-capsule-nexus";
+        packageId = "translator-library";
       };
 
       # Debug support which might change between releases.
@@ -329,7 +329,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "0.9.0";
+        version = "0.10.0";
         edition = "2021";
         crateBin = [
           {
@@ -348,10 +348,6 @@ rec {
           {
             name = "capsule-nexus-wire";
             packageId = "capsule-nexus-wire";
-          }
-          {
-            name = "core-meta-capsule-nexus";
-            packageId = "core-meta-capsule-nexus";
           }
           {
             name = "emission-capsule-nexus";
@@ -414,6 +410,10 @@ rec {
             usesDefaultFeatures = false;
             features = [ "unix" ];
           }
+          {
+            name = "translator-library";
+            packageId = "translator-library";
+          }
         ];
         devDependencies = [
           {
@@ -431,7 +431,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "0.10.0";
+        version = "0.11.0";
         edition = "2021";
         crateBin = [
           {
@@ -468,10 +468,6 @@ rec {
             packageId = "capsule-nexus-wire";
           }
           {
-            name = "core-meta-capsule-nexus";
-            packageId = "core-meta-capsule-nexus";
-          }
-          {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
@@ -479,10 +475,6 @@ rec {
           {
             name = "emission-capsule-nexus";
             packageId = "emission-capsule-nexus";
-          }
-          {
-            name = "libc";
-            packageId = "libc";
           }
           {
             name = "meta-signal-capsule-nexus";
@@ -494,11 +486,6 @@ rec {
             name = "nexus-exchange";
             packageId = "nexus-exchange";
             usesDefaultFeatures = false;
-          }
-          {
-            name = "nix";
-            packageId = "nix";
-            features = [ "fs" "poll" "process" "signal" "socket" "user" ];
           }
           {
             name = "protos";
@@ -539,31 +526,37 @@ rec {
             usesDefaultFeatures = false;
           }
           {
+            name = "translator-library";
+            packageId = "translator-library";
+            features = [ "calling" ];
+          }
+          {
             name = "translator-serving";
             packageId = "translator-serving";
             usesDefaultFeatures = false;
           }
         ];
         features = {
-          "text" = [ "datom" "dep:protos" "dep:datom-codec" "signal-capsule-nexus/datom" "shared-translator/text" "translator-client/datom" "translator-serving/text" ];
+          "text" = [ "datom" "dep:protos" "dep:datom-codec" "signal-capsule-nexus/datom" "shared-translator/text" "translator-client/datom" "translator-serving/text" "translator-library/text" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "text" ];
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "0.10.0";
+        version = "0.11.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
         dependencies = [
           {
-            name = "core-meta-capsule-nexus";
-            packageId = "core-meta-capsule-nexus";
-          }
-          {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "meta-signal-capsule-nexus";
+            packageId = "meta-signal-capsule-nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "mio";
@@ -609,9 +602,13 @@ rec {
             usesDefaultFeatures = false;
             features = [ "unix" ];
           }
+          {
+            name = "translator-library";
+            packageId = "translator-library";
+          }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "signal-capsule-nexus/datom" "core-meta-capsule-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "signal-capsule-nexus/datom" "meta-signal-capsule-nexus/datom" "shared-translator/datom" "nexus-exchange/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
@@ -638,50 +635,6 @@ rec {
           "Zicklag <zicklag@katharostech.com>"
         ];
 
-      };
-      "core-meta-capsule-nexus" = rec {
-        crateName = "core-meta-capsule-nexus";
-        version = "0.4.0";
-        edition = "2021";
-        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/core-meta; };
-        libName = "core_meta_capsule_nexus";
-        dependencies = [
-          {
-            name = "datom-codec";
-            packageId = "datom-codec";
-            optional = true;
-          }
-          {
-            name = "meta-signal-capsule-nexus";
-            packageId = "meta-signal-capsule-nexus";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "protos";
-            packageId = "protos";
-            optional = true;
-          }
-          {
-            name = "rkyv";
-            packageId = "rkyv";
-            usesDefaultFeatures = false;
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-          {
-            name = "signal";
-            packageId = "signal";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "translator";
-            packageId = "translator";
-            usesDefaultFeatures = false;
-          }
-        ];
-        features = {
-          "datom" = [ "meta-signal-capsule-nexus/datom" "translator/datom" "dep:datom-codec" "dep:protos" ];
-        };
-        resolvedDefaultFeatures = [ "datom" "default" ];
       };
       "datom-codec" = rec {
         crateName = "datom-codec";
@@ -770,7 +723,7 @@ rec {
       };
       "emission-capsule-nexus" = rec {
         crateName = "emission-capsule-nexus";
-        version = "0.6.0";
+        version = "0.7.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/emission; };
         libName = "emission_capsule_nexus";
@@ -806,9 +759,13 @@ rec {
             packageId = "signal-capsule-nexus";
             usesDefaultFeatures = false;
           }
+          {
+            name = "translator-library";
+            packageId = "translator-library";
+          }
         ];
         features = {
-          "datom" = [ "signal-capsule-nexus/datom" "nexus-exchange/datom" "dep:datom-codec" "dep:protos" ];
+          "datom" = [ "signal-capsule-nexus/datom" "nexus-exchange/datom" "translator-library/datom" "dep:datom-codec" "dep:protos" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
@@ -3187,6 +3144,73 @@ rec {
           "datom" = [ "dep:datom-codec" "dep:protos" "nexus-exchange/datom" "shared-translator/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" ];
+      };
+      "translator-library" = rec {
+        crateName = "translator-library";
+        version = "0.1.0";
+        edition = "2021";
+        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/translator-library; };
+        libName = "translator_library";
+        dependencies = [
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+            optional = true;
+          }
+          {
+            name = "libc";
+            packageId = "libc";
+            optional = true;
+          }
+          {
+            name = "nexus-exchange";
+            packageId = "nexus-exchange";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "nix";
+            packageId = "nix";
+            optional = true;
+            features = [ "fs" "process" "signal" ];
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "signal";
+            packageId = "signal";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "translator";
+            packageId = "translator";
+            rename = "shared-translator";
+            usesDefaultFeatures = false;
+            features = [ "unix" ];
+          }
+          {
+            name = "translator-serving";
+            packageId = "translator-serving";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
+        ];
+        features = {
+          "calling" = [ "dep:nix" "dep:libc" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "shared-translator/datom" ];
+          "text" = [ "datom" "dep:translator-serving" "dep:nexus-exchange" "dep:signal" "translator-serving/text" ];
+        };
+        resolvedDefaultFeatures = [ "calling" "datom" "default" "text" ];
       };
       "translator-serving" = rec {
         crateName = "translator-serving";

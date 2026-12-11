@@ -7,8 +7,8 @@
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub struct Input(pub core_meta_capsule_nexus::Input);
+pub struct Input(pub meta_signal_capsule_nexus::Input);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub struct Output(pub core_meta_capsule_nexus::Output);
+pub struct Output(pub meta_signal_capsule_nexus::Output);

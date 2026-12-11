@@ -4,8 +4,12 @@
 
 The Nexus core receives and returns generated binary Signal values. It has no
 Datom, JSON, command-line, or process dependency. The translator owns the
-external herdr JSON and command line. `ethos/emission.ethos` is temporarily a
-Signal root because ethos-zero does not yet check an Emission root.
+external herdr JSON and command line. `crates/emission/ethos/emission.ethos`
+is an Emission root: its one emission, `Herdr`, is the herdr command line as a
+typed value, carrying the herdr the Nexus is configured with and the bounds
+its call runs within, and its outcome, `ExternalOutcome`, is what the
+translator observed. A lane that fails is the outcome past the last emission,
+`LaneFailed`, apart from every outcome the world answered.
 
 Ethos-zero emits the Rust root names `Input` and `Output` for a Signal, as the
 vision calls them, with its `Answering` and `Answerable` traits beside them.
@@ -60,18 +64,24 @@ separate. Internal failures never receive invented exit codes.
 
 ## Configuration and placement
 
-The Nexus and translator each own a partial configuration. One flat typed
-`Set` validates and applies one field; refusal preserves the previous partial
-snapshot. The Nexus owns start, polling, frame-capacity, transport and
+The Nexus keeps the whole configuration; the translator keeps nothing. One
+flat typed `Set` validates and applies one field; refusal preserves the
+previous partial snapshot. The Nexus keeps the herdr path, the call timeout
+and the output limit beside its start, polling, frame-capacity, transport and
 subscriber-capacity limits; the subscriber capacity is the capacity a session's
 Publisher is made with, held by the Capsule actor alone: a Configure of it sets
 the actor's capacity and resizes every session's Publisher in the actor's turn,
 each open stream following it, so a Subscribe that read its configuration
 earlier still opens at the capacity held now. One more than the capacity behind
 is handed `Lagged` with the panes as they stand and goes on.
-The translator owns the herdr path, call timeout, output limit and text budget.
-Each process reports the fields it still awaits and becomes ready only when
-all of its fields are present and their cross-field constraints hold. Defaults
+The herdr path, the call timeout and the output limit reach the translator
+inside each emission (`HerdrCalling for ReadyCoreConfiguration`): a start
+runs within the start timeout, every other call within the call timeout. The
+text budget is refused, naming the translator: a translator reads within the
+text limits it was started with, which its launcher takes from its
+configuration. The Nexus reports the fields it still awaits and becomes ready
+only when all of its fields are present and their cross-field constraints
+hold. Defaults
 are deployment data, not Rust literals. Each attempt captures the fields it
 uses without holding Memory across external I/O.
 
@@ -163,13 +173,23 @@ refusal and its CLI exits after printing it. A CLI takes its datom alone,
 `capsule '<datom>'` and `capsule-meta '<datom>'`: its place is the one
 `$XDG_CONFIG_HOME/nexus/capsule.datom` (`~/.config/nexus/capsule.datom`)
 names, `{ <place-name> }`, and a configuration missing, unreadable or
-invalid is refused naming the file, exit 2, with nothing sent. The Capsule
-writes only its bodies, on `CapsuleTranslator`: its public contract
-(`PublicTranslating`), its own four settings answered, the text budget
-starting at the bootstrap's text limits, and the rest forwarded as a
-`CoreSet`, the Nexus's readiness answered with the translator's own
-settings still awaited merged in first (`MetaTranslating`), and a herdr
-call made for an emission (`EmissionAnswering`). An emission whose lane
+invalid is refused naming the file, exit 2, with nothing sent. 
+
+A translator is three things: the translator library, the code generated
+from the Capsule's Emission, and one function for its one emission. The
+library, `crates/translator-library`, is written for every Nexus and names
+nothing of the Capsule; it is to move to the translator repository. It
+serves a translator whole from what the translator names (`Translating`: its
+Nexus, the two calls its Nexus's sockets answer, and its emission): every
+input, ordinary and meta, is read from text and carried whole to the Nexus,
+every answer written back as text, and every emission answered with its
+outcome, on `translator-serving`'s sockets and lanes. It calls a program
+within its bounds (`Callable for Program`), and it holds the kinds an
+emission carries for that call, `Program` and `Bounds`. The call a Nexus
+socket answers is said once (`Enveloping`, `Answered`) and borne by the
+Capsule's two call contracts in its wire. The Capsule names its parts on
+`CapsuleTranslator`, which keeps nothing, and writes one function,
+`Emittable<CapsuleTranslator> for Herdr`: the herdr call. An emission whose lane
 failed is its output's `LaneFailed`, apart from every outcome the world
 answered: the translator not reached or declining is unavailable, an
 answer not read is uncertain, and neither reads as a pane already gone.
@@ -182,8 +202,8 @@ one session prefix and decodes through the same concrete command type; there
 is no parallel invocation or decoder selection table.
 Successful Herdr JSON is decoded only from stdout. A nonzero process result is
 decoded only from Herdr's documented stderr error envelope, with no fallback
-between the channels. The bounded runner drains both pipes while retaining at
-most the configured joint output limit. `Subscribe` is routed once into its
+between the channels. The library's bounded call drains both pipes while retaining at
+most the emission's joint output limit. `Subscribe` is routed once into its
 dedicated stream, one exchange on the Nexus; it has no parallel one-shot fallback.
 
 Every authored Ethos contract has its own deterministic generated-file check.

@@ -8,6 +8,8 @@
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Herdr {
+    pub program: translator_library::Program,
+    pub bounds: translator_library::Bounds,
     pub session: signal_capsule_nexus::Session,
     pub verb: Verb,
 }
@@ -123,34 +125,25 @@ pub enum ExternalOutcome {
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub enum Input {
-    Emit(Herdr),
+pub enum Emission {
+    Herdr(Herdr),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
-pub enum Output {
-    Emitted(ExternalOutcome),
+pub enum Outcome {
+    ExternalOutcome(ExternalOutcome),
     LaneFailed(nexus_exchange::LaneFailure),
 }
 #[rustfmt::skip]
-#[allow(clippy::result_large_err, clippy::ptr_arg, clippy::borrowed_box)]
-pub trait Answering {
-    fn emit(&self, herdr: &Herdr) -> std::result::Result<ExternalOutcome, Output>;
+pub trait Emitted {
+    type Outcome;
 }
 #[rustfmt::skip]
-pub trait Answerable {
-    type Answer;
-    fn answer<Nexus: Answering>(&self, nexus: &Nexus) -> Self::Answer;
+pub trait Emittable<Translator>: Emitted {
+    fn emit(&self, translator: &Translator) -> Self::Outcome;
 }
 #[rustfmt::skip]
-impl Answerable for Input {
-    type Answer = Output;
-    fn answer<Nexus: Answering>(&self, nexus: &Nexus) -> Output {
-        match self {
-            Input::Emit(carried) => {
-                nexus.emit(carried).map_or_else(|refusal| refusal, Output::Emitted)
-            }
-        }
-    }
+impl Emitted for Herdr {
+    type Outcome = ExternalOutcome;
 }

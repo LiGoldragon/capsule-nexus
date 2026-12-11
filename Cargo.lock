@@ -67,11 +67,10 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "capsule-nexus-core",
  "capsule-nexus-wire",
- "core-meta-capsule-nexus",
  "emission-capsule-nexus",
  "futures-util",
  "kameo",
@@ -86,20 +85,18 @@ dependencies = [
  "signal-capsule-nexus",
  "tokio",
  "translator",
+ "translator-library",
 ]
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "capsule-nexus-wire",
- "core-meta-capsule-nexus",
  "datom-codec",
  "emission-capsule-nexus",
- "libc",
  "meta-signal-capsule-nexus",
  "nexus-exchange",
- "nix",
  "protos",
  "rkyv",
  "serde",
@@ -108,15 +105,16 @@ dependencies = [
  "signal-capsule-nexus",
  "translator",
  "translator-client",
+ "translator-library",
  "translator-serving",
 ]
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
- "core-meta-capsule-nexus",
  "datom-codec",
+ "meta-signal-capsule-nexus",
  "mio",
  "nexus-exchange",
  "protos",
@@ -125,6 +123,7 @@ dependencies = [
  "signal-capsule-nexus",
  "tokio",
  "translator",
+ "translator-library",
 ]
 
 [[package]]
@@ -138,18 +137,6 @@ name = "cfg_aliases"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
-
-[[package]]
-name = "core-meta-capsule-nexus"
-version = "0.4.0"
-dependencies = [
- "datom-codec",
- "meta-signal-capsule-nexus",
- "protos",
- "rkyv",
- "signal",
- "translator",
-]
 
 [[package]]
 name = "datom-codec"
@@ -185,7 +172,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "emission-capsule-nexus"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
@@ -193,6 +180,7 @@ dependencies = [
  "rkyv",
  "signal",
  "signal-capsule-nexus",
+ "translator-library",
 ]
 
 [[package]]
@@ -908,6 +896,21 @@ dependencies = [
  "rkyv",
  "signal",
  "translator",
+]
+
+[[package]]
+name = "translator-library"
+version = "0.1.0"
+dependencies = [
+ "datom-codec",
+ "libc",
+ "nexus-exchange",
+ "nix",
+ "protos",
+ "rkyv",
+ "signal",
+ "translator",
+ "translator-serving",
 ]
 
 [[package]]

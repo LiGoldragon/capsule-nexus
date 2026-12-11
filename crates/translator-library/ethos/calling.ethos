@@ -1,0 +1,9 @@
+Library
+[]                                                     ; imports
+[ Program.String                                       ; types: the path of a program a translator calls
+  Timeout.Integer                                      ; milliseconds one call may run
+  OutputLimit.Integer                                  ; bytes of output kept, both pipes together
+  Bounds.{ Timeout OutputLimit }                       ; what one call runs within
+  NexusFailure.String ]                                ; what a Nexus answered a call it failed
+[]                                                     ; traits
+[]                                                     ; associations

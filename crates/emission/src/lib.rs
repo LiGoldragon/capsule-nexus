@@ -2,18 +2,30 @@
 mod generated;
 pub use generated::*;
 
-/// The temporary Signal-root Emission contract source.
-pub const ETHOS: &str = include_str!("../ethos/emission.ethos");
-
-impl signal::Contracted for Input {
-    const CONTRACT_SOURCE: &'static str = ETHOS;
-}
-
 /// An emission whose lane failed is answered by its own variant, apart from
 /// every outcome the translator observed in the world.
-impl nexus_exchange::LaneFailing for Output {
+impl nexus_exchange::LaneFailing for Outcome {
     fn lane_failed(lane_failure: nexus_exchange::LaneFailure) -> Self {
         Self::LaneFailed(lane_failure)
+    }
+}
+
+/// The root emission ends in the root outcome.
+impl Emitted for Emission {
+    type Outcome = Outcome;
+}
+
+/// The root emission emits as the emission it holds does, its outcome under
+/// the root outcome's variant of that name. This is written by hand until
+/// the generator emits it with the root.
+impl<Translator> Emittable<Translator> for Emission
+where
+    Herdr: Emittable<Translator>,
+{
+    fn emit(&self, translator: &Translator) -> Outcome {
+        match self {
+            Self::Herdr(herdr) => Outcome::ExternalOutcome(herdr.emit(translator)),
+        }
     }
 }
 

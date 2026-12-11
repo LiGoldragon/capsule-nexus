@@ -1,5 +1,59 @@
 # Upgrades
 
+## poc/translator-fable — the translator keeps nothing: the library, the generated Emission, one function
+
+A proof of concept on its branch, released nowhere. The translator and the
+wire move to 0.11.0, the daemon to 0.10.0, emission to 0.7.0;
+`translator-library` is new at 0.1.0; core-meta is gone; core stays. Every
+pin stays.
+
+**The translator library.** `crates/translator-library` is the part of a
+translator that is the same for every Nexus, and names nothing of the
+Capsule. `Translating` is what a translator names, its Nexus, the two calls
+its Nexus's sockets answer and its emission, and the one thing it writes,
+what it does for an emission; `TranslatorRunning::run` is the whole of a
+translator's `main`. `StartedTranslator` bears `translator-serving`'s four
+bodies for any `Translating`: it is ready from its start, carries every meta
+input whole to the Nexus and writes the Nexus's answer back as it stands.
+`Callable for Program` is the bounded call, where the Capsule's
+`runner::run` was, and `Program` and `Bounds.{ Timeout OutputLimit }`, in
+`ethos/calling.ethos`, are the kinds an emission carries for it.
+`Enveloping` and `Answered` say the call a Nexus socket answers once; the
+Capsule's `public_call` and `meta_call` bear them in its wire.
+
+**The Emission root.** `crates/emission/ethos/emission.ethos` is an Emission
+root: `Emission::Herdr(Herdr)` is the one emission, `Outcome::ExternalOutcome`
+what the translator observed and `Outcome::LaneFailed` the lane's failure.
+`Input::Emit` and `Output::Emitted` are gone with the emission's
+`Contracted`. `Herdr.{ Program Bounds Session Verb }` carries the herdr the
+Nexus is configured with and the bounds the call runs within. The root
+emission's own `Emittable`, which hands each emission to its function, is
+written by hand in the emission crate until the generator emits it.
+
+**The Nexus keeps the whole configuration.** `HerdrPath`, `CallTimeout` and
+`OutputLimit` are kept by the Nexus and answered `Configured.{ … Nexus … }`,
+where the translator kept them and answered `Translator`; the Nexus awaits
+them with its own five and is ready, and binds its public socket, when all
+eight are set. `Configure.TextBudget` is refused,
+`ConfigureRefused.Invalid.{ Translator TextBudget … }`: a translator reads
+within the text limits it was started with. The internal meta contract,
+`core-meta` and its `CoreSet`, is gone: the Nexus's meta socket carries the
+meta contract's `Input` and `Output` themselves, so `meta-call`'s digest
+changes. A start's process runs within the start timeout and every other
+call within the call timeout, as before; the Nexus now says so in the
+emission's `Bounds` (`HerdrCalling for ReadyCoreConfiguration`).
+
+**The Capsule's translator.** `CapsuleTranslator` is a unit: it keeps
+nothing. `server.rs` and `runner.rs` are gone; `herdr.rs` holds
+`Emittable<CapsuleTranslator> for Herdr`, herdr's arguments and the JSON it
+answers with. `capsule-translator`'s `main` is `CapsuleTranslator.run()`.
+
+**To adopt.** The daemon and the translator move together, as `capsule-pair`
+runs them. A deployment that set `TextBudget` on the meta socket stops
+setting it; the pair's text limits are its launcher's. Every other Datom
+text a CLI reads is as it was; an answer to `HerdrPath`, `CallTimeout` or
+`OutputLimit` names `Nexus` where it named `Translator`.
+
 ## 0.10.0 — the shared layer's 0.3.0: the meta socket on the runtime, the launcher ends its pair when told to
 
 The translator and the wire move to 0.10.0, the daemon to 0.9.0 and

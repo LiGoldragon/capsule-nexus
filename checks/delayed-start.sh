@@ -69,7 +69,11 @@ printf '{ one }\n' >"$configuration"
 "$meta" "Configure.HerdrPath.$base/herdr-fixture" >/dev/null
 "$meta" 'Configure.CallTimeout.50' >/dev/null
 "$meta" 'Configure.OutputLimit.1048576' >/dev/null
-"$meta" 'Configure.TextBudget.{ 1048576 64 }' >/dev/null
+# The translator keeps no setting: it reads within the text limits it was
+# started with, so the Nexus refuses a text budget and names it.
+"$meta" 'Configure.TextBudget.{ 1048576 64 }' >"$base/text-budget.out"
+grep -q ConfigureRefused "$base/text-budget.out"
+grep -q TextBudget "$base/text-budget.out"
 "$meta" 'Configure.StartTimeout.1000' >/dev/null
 "$meta" 'Configure.Polling.100' >/dev/null
 "$meta" 'Configure.FrameCapacity.8388608' >/dev/null
@@ -86,5 +90,16 @@ ended=$(date +%s%3N)
 "$meta" 'Configure.StartTimeout.40' >/dev/null
 "$public" 'Start.{ { main w:p } { probe Codex Configured [] } label }' \
   | grep -q Uncertain
+
+# A translator keeps nothing: the herdr an emission calls and the bounds its
+# call runs within are the Nexus's, carried in each emission. A value set on
+# the meta socket holds for the next call, with nothing told to the
+# translator.
+sed 's/w:p/w:second/g' "$base/herdr-fixture" >"$base/herdr-second"
+chmod +x "$base/herdr-second"
+"$meta" "Configure.HerdrPath.$base/herdr-second" | grep -q Configured
+"$public" "Create.{ second $workspace [] }" | grep -q 'w:second'
+"$meta" 'Configure.OutputLimit.8' | grep -q Configured
+"$public" "Create.{ third $workspace [] }" | grep -q Uncertain
 
 echo DELAYED_START_OK

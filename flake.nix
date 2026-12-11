@@ -122,7 +122,7 @@
               public-payload-generated = { name = "public-payload"; declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; };
               meta-call-generated = { name = "meta-call"; declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; normalization = "meta-call"; };
               meta-payload-generated = { name = "meta-payload"; declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; };
-              core-meta-generated = { name = "core-meta"; declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/lib.rs; normalization = "core-meta"; };
+              calling-generated = { name = "calling"; declaration = ./crates/translator-library/ethos/calling.ethos; committed = ./crates/translator-library/src/generated/calling.rs; };
             };
             checked = lib.mapAttrs (_: contract) contracts;
             script =

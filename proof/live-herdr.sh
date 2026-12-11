@@ -90,13 +90,11 @@ configure() {
   "$meta" "$name" "Configure.HerdrPath.$herdr"
   "$meta" "$name" 'Configure.CallTimeout.30000'
   "$meta" "$name" 'Configure.OutputLimit.1048576'
-  "$meta" "$name" 'Configure.TextBudget.{ 1048576 64 }' | tee "$base/$name-translator-ready.out"
   "$meta" "$name" 'Configure.StartTimeout.60000'
   "$meta" "$name" 'Configure.Polling.100'
   "$meta" "$name" 'Configure.FrameCapacity.8388608'
   "$meta" "$name" 'Configure.SubscriberCapacity.64'
   "$meta" "$name" 'Configure.TransportTimeout.70000' | tee "$base/$name-core-ready.out"
-  grep -q Ready "$base/$name-translator-ready.out"
   grep -q Ready "$base/$name-core-ready.out"
 }
 

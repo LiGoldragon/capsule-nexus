@@ -7,8 +7,14 @@ Emission contracts are authored in Ethos and generated without hand-written
 wire types. The pure core owns pane Memory and outcome transitions; the
 translator owns Datom, JSON, and process execution.
 
-`ethos/emission.ethos` is the documented temporary Signal-root stand-in for
-Emission. Ethos-zero is unchanged.
+Branch `poc/translator-fable` holds a proof of concept of the version 1
+translator on the Capsule Nexus; flow `58014b`, { Code TranslatorFable },
+owns it, and nothing of it is on main. On it a translator is three things:
+the translator library (`crates/translator-library`, the same for every
+Nexus), the code generated from the Capsule's Emission, and one function for
+its one emission, the herdr call. The translator keeps nothing: the Nexus
+keeps the herdr path, the call timeout and the output limit, and each
+emission carries them.
 
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the
