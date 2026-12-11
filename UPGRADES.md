@@ -1,5 +1,14 @@
 # Upgrades
 
+## 0.12.7 — restart a stopped pair in the same place
+
+After TERM or KILL, the pair can reopen its stale sockets without anyone
+removing them first. This is a fix at startup, not cleanup at shutdown.
+Capsule takes translator-serving 0.9.6 and translator-client 0.7.2 from
+`86999b77d274d47d26775b1cc7ebfcffa5a3ac73`. The ordinary (5.0.2) and
+meta (3.0.1) contracts use the same Nexus revision as serving. Neither
+socket greeting changes; there is no Matrix migration.
+
 ## 0.12.6 — pane operations on the meta surface
 
 The meta surface, the root of the Nexus, carries the seven pane inputs
