@@ -5,14 +5,17 @@
 The Nexus core receives and returns generated binary Signal values. It has no
 Datom, JSON, command-line, or process dependency. The translator owns the
 external herdr JSON and command line. `crates/emission/ethos/emission.ethos`
-is an Emission root: its one emission, `Herdr`, is the herdr command line as a
-typed value, carrying the herdr the Nexus is configured with and the bounds
-its call runs within, and its outcome, `ExternalOutcome`, is what the
-translator observed. A lane that fails is the outcome past the last emission,
-`LaneFailed`, apart from every outcome the world answered.
+is an Emission root: its `HerdrCall.{ Program Bounds Herdr }` is bound by
+the emitter from `Herdr.{ Session Verb }` and the configuration of this
+attempt. `ExternalOutcome` describes what the interpreter observed.
+A failed emission lane returns the Nexus's `Unobserved`, not an emission
+variant and not a Herdr refusal.
 
 Ethos-zero emits the Rust root names `Input` and `Output` for a Signal, as the
 vision calls them, with its `Answering` and `Answerable` traits beside them.
+The pinned Ethos Zero does not generate the dispatch from the Emission root to its
+variant. The interpreter implements the shared `Emittable` on `HerdrCall`;
+one exhaustive match on `Emission` wraps its result.
 
 ## Memory
 
@@ -75,32 +78,29 @@ each open stream following it, so a Subscribe that read its configuration
 earlier still opens at the capacity held now. One more than the capacity behind
 is handed `Lagged` with the panes as they stand and goes on.
 The herdr path, the call timeout and the output limit reach the translator
-inside each emission (`HerdrCalling for ReadyCoreConfiguration`): a start
-runs within the start timeout, every other call within the call timeout. The
-text budget is refused, naming the translator: a translator reads within the
-text limits it was started with, which its launcher takes from its
-configuration. The Nexus reports the fields it still awaits and becomes ready
+inside each emission (`BindingHerdr for ReadyCoreConfiguration`): a start
+runs within the start timeout, every other call within the call timeout.
+The proof still refuses `Configure.TextBudget` and parses under its launch
+limits. That is an open integration item, not the v0 behavior to ship: the
+live parser limit must be changeable without introducing a second keeper.
+The Nexus reports the fields it still awaits and becomes ready
 only when all of its fields are present and their cross-field constraints
 hold. Defaults
 are deployment data, not Rust literals. Each attempt captures the fields it
 uses without holding Memory across external I/O.
 
-A launcher selects one `Place` from its typed registry and supplies exactly one
-typed binary bootstrap carrying the place and admission limits. Admission
-includes a positive deployment-chosen accept retry delay: recoverable resource
-pressure waits by that delay, while an invalid listener ends the owning
-process visibly. Each metaflow
-has separate public and meta translator sockets and separate public and meta
-Nexus sockets. The selected place is immutable for each bound process. The CLI
-takes a metaflow name and the launcher-supplied
-registry path; it does not discover sockets through an environment variable or
-a hard-coded home directory.
+`capsule-pair` takes one inline `Place`, starts both children and gives
+each its binary bootstrap. Both receive the same place and admission limits.
+The Nexus also receives the translator's kernel identity and an instance ID;
+the translator receives the launch text limits. Admission includes the
+retry delay for recoverable listener errors. Each process binds two sockets,
+public and meta, in that place's runtime directory. The CLI reads its place
+name from its configuration, not from an argument or a registry.
 
 The meta surfaces are admitted under bootstrap limits before runtime settings
 exist. Public service becomes ready only after the owning process has a
 complete valid configuration. The public text and emission lanes share the
-public translator socket; meta text has its own translator socket. Every lane
-checks the peer UID at the same-login boundary.
+public translator socket; meta text has its own translator socket.
 
 ## The Nexus sockets speak exchanges
 
@@ -108,10 +108,9 @@ Both Nexus sockets, public and meta, speak `signal`'s exchange layer. The
 querying side greets a connection once with the digest of its call contract's
 authored source (`crates/wire/ethos/public-call.ethos` or `meta-call.ethos`);
 a peer built from another source is refused and the connection closes. After
-the greeting the connection carries any number of exchanges, each opened by the
-querying side with an identifier it mints and a query that is the Call with its
-Caller: `public_call::Input` or `meta_call::Input`, the envelope and the
-identity as they were. Every frame the Nexus sends names its exchange.
+the greeting there is one `Dispatch::Query`, carrying the public or meta
+call with its Caller. `Delivery::End` ends that exchange and the connection;
+another query opens another connection.
 
 A one-answer input is answered by one `Delivery::Answer` on its exchange, and
 the exchange ends with it. A Subscribe is an exchange that goes on answering,
@@ -121,7 +120,8 @@ Dead, whoever owns them; then each pane that moved as `Changed`, its `Known`
 whole; and `Lagged` with the panes anew
 for a subscriber that fell more than the subscriber capacity behind, which goes
 on from them. A refused Subscribe is answered once, `SubscribeRefused`.
-Observing is open; acting stays the owner's. A subscription withdrawn with its
+A bound caller may observe; acting stays the owner's. An unbound binary
+peer is answered `UnboundPeer` without opening a stream or attempting an operation. A subscription withdrawn with its
 peer's binding closes its connection; the querying side unsubscribes by
 abandoning the exchange or closing the connection.
 
@@ -139,7 +139,7 @@ herdr calls once per polling interval and reconciles what it sees into Memory,
 whose changes are published; the feed ends when the Publisher is dropped.
 
 The public socket answers each exchange on a task of its own, so several
-calls and subscriptions share one connection; a subscription's task is woken by
+connections and their subscriptions run concurrently; a subscription's task is woken by
 its stream's next frame or by its closing, never by a timer; the authority is the
 connection's, taken from its peer credentials at accept, and each Call's Caller
 is checked against it. The greeting must arrive within the transport timeout;
@@ -161,9 +161,9 @@ The translator's side is every translator's too, written once in the
 translator repository: `translator-client` holds the CLIs' text lanes,
 the socket of each named after the Nexus in the place's runtime directory,
 and `translator-serving` both translator sockets, the Caller from
-SO_PEERCRED and the foreign-login refusal, readiness, text read within a
+SO_PEERCRED, text read within a
 budget, the Call carried to the Nexus and every answer written back until
-the Nexus ends the exchange, the meta split, the emission lane, the
+the Nexus ends the exchange, the emission lane, the
 translator's bootstrap frame and the pair launcher, which writes the core
 its `NexusBootstrap` with a fresh instance identifier and ends both
 processes when it is told to end, by SIGTERM or SIGINT, or when either
@@ -175,24 +175,18 @@ refusal and its CLI exits after printing it. A CLI takes its datom alone,
 names, `{ <place-name> }`, and a configuration missing, unreadable or
 invalid is refused naming the file, exit 2, with nothing sent. 
 
-A translator is three things: the translator library, the code generated
-from the Capsule's Emission, and one function for its one emission. The
-library, `crates/translator-library`, is written for every Nexus and names
-nothing of the Capsule; it is to move to the translator repository. It
-serves a translator whole from what the translator names (`Translating`: its
-Nexus, the two calls its Nexus's sockets answer, and its emission): every
-input, ordinary and meta, is read from text and carried whole to the Nexus,
-every answer written back as text, and every emission answered with its
-outcome, on `translator-serving`'s sockets and lanes. It calls a program
-within its bounds (`Callable for Program`), and it holds the kinds an
-emission carries for that call, `Program` and `Bounds`. The call a Nexus
-socket answers is said once (`Enveloping`, `Answered`) and borne by the
-Capsule's two call contracts in its wire. The Capsule names its parts on
-`CapsuleTranslator`, which keeps nothing, and writes one function,
-`Emittable<CapsuleTranslator> for Herdr`: the herdr call. An emission whose lane
-failed is its output's `LaneFailed`, apart from every outcome the world
-answered: the translator not reached or declining is unavailable, an
-answer not read is uncertain, and neither reads as a pane already gone.
+The shared adapter in `translator-serving` is the text and socket implementation
+for both call contracts. Capsule names its component, public call, meta call
+and emission there. The envelope and its answer implement `Enveloping` and
+`Answered` from `translator-contract`. That library also owns `Emittable`,
+with one associated outcome and no translator argument. Capsule implements
+it for the native `HerdrCall`; the root delegates to that one variant. The
+Herdr interpreter emits a bounded `ProcessCall`, it does not serve a socket.
+None of the process or JSON code is enabled by the daemon.
+
+`Unobserved.Unsubmitted` and `Unobserved.Rejected` mean no command ran.
+`Unobserved.Unanswered` retains an uncertain creation or pane attempt for
+reconciliation. None is treated as Herdr confirming the pane is gone.
 
 ## External calls
 

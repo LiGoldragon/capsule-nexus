@@ -7,14 +7,13 @@ use capsule_nexus_translator::CapsuleTranslator;
 use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload};
 use shared_translator::placement::Place;
 use shared_translator::{FrameCapacity, FrameReading, FrameWriting, Restorable, Signal, Signalizable};
-use signal::{Answer, Contracted, Delivery, Dispatch};
+use signal::{Contracted, Delivery, Dispatch};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use translator_client::{TextClient, TextLane, TextRequesting};
-use translator_library::{StartedTextBudget, StartedTranslator};
-use translator_serving::{Connection, ConnectionServing, Endpoint, MetaSubscriptions, ValidTextBudget};
+use translator_serving::{Connection, ConnectionServing, Endpoint, ValidTextBudget};
 
 const MAXIMUM_SIGNAL_BYTES: usize = signal::MAXIMUM_SIGNAL_BYTES;
 
@@ -80,24 +79,21 @@ impl Fixture {
                     capacity,
                 )
                 .expect("receipt");
-            let opened = Signal::<Dispatch<Call>>::from(Vec::from(
+            let query = Signal::<Dispatch<Call>>::from(Vec::from(
                 stream.read_frame(capacity).expect("typed call"),
             ))
             .restore()
             .expect("restore call");
-            let Dispatch::Open(opening) = opened else {
-                panic!("the translator opens an exchange");
+            let Dispatch::Query(query) = query else {
+                panic!("the translator sends its query");
             };
-            let response = Delivery::Answer(Answer {
-                exchange: opening.exchange,
-                response: answer(opening.query),
-            })
+            let response = Delivery::Answer(answer(query))
             .signalize()
             .expect("response signal");
             stream.write_frame(&response, capacity).expect("response");
             stream
                 .write_frame(
-                    &Delivery::<Response>::End(signal::Ending::completed(opening.exchange))
+                    &Delivery::<Response>::End(signal::Conclusion::Completed)
                         .signalize()
                         .expect("end signal"),
                     capacity,
@@ -121,10 +117,7 @@ impl Fixture {
             let (mut stream, _) = listener.accept().expect("translator connection");
             let budget = ValidTextBudget { nodes: 4096, depth: 32 };
             Connection {
-                translator: &StartedTranslator {
-                    own: CapsuleTranslator,
-                    text_budget: StartedTextBudget(budget),
-                },
+                translator: &CapsuleTranslator,
                 place: &place,
                 endpoint,
                 admission: nexus_exchange::ValidAdmission {
@@ -132,9 +125,7 @@ impl Fixture {
                     frame_capacity: MAXIMUM_SIGNAL_BYTES,
                     retry_delay: Duration::from_millis(5),
                 },
-                bootstrap_budget: budget,
-                nexus: None,
-                subscriptions: &MetaSubscriptions::default(),
+                budget,
             }
             .serve(&mut stream)
             .expect("translator request");
@@ -186,11 +177,11 @@ fn ordinary_text_is_read_into_an_input_and_its_output_written_back_as_text() {
 /// Nexus's answer is written back as it stands.
 #[test]
 fn every_meta_input_is_carried_whole_to_the_nexus() {
-    use meta_signal_capsule_nexus::{Configured_Data, Input, Output, Owner, PathValue, Readiness, Set};
+    use meta_signal_capsule_nexus::{Configured_Data, Input, Output, Keeper, PathValue, Readiness, Set};
     let fixture = Fixture::new();
     let configured = Output::Configured(Configured_Data {
         set: Set::HerdrPath(PathValue("/usr/bin/herdr".into())),
-        owner: Owner::Nexus,
+        keeper: Keeper::Nexus,
         readiness: Readiness::Ready,
     });
     let answered = configured.clone();

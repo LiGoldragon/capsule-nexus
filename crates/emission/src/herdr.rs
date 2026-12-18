@@ -6,10 +6,9 @@
 //! outcome. The words here are herdr's own: its arguments, and the JSON it
 //! answers with.
 
-use crate::generated::argument::{Arguable, ListArgument, PaneCloseArgument};
-use crate::CapsuleTranslator;
-use emission_capsule_nexus::{
-    AgentListing, AgentPrompt_Data, AgentStart_Data, Emittable, ExternalOutcome, Herdr,
+use crate::argument::{Arguable, ListArgument, PaneCloseArgument};
+use crate::{
+    AgentListing, AgentPrompt_Data, AgentStart_Data, ExternalOutcome, HerdrCall,
     PaneListing, SendKeys_Data, TabId, TerminalId, Verb, WorkspaceCreate_Data, WorkspaceId,
     WorkspaceLabel, WorkspaceListing,
 };
@@ -18,13 +17,15 @@ use signal_capsule_nexus::{
     AgentKind, ErrorCode, Executable, ExitStatus, Message, Pane, PaneId, Refusal, Session, State,
 };
 use std::collections::HashSet;
-use translator_library::{Callable, Returned};
+use translator_contract::{Argument, Arguments, Emittable, ProcessCall, ProcessOutcome, Returned};
 
 /// One typed herdr call: the command line the emission is, and what the
 /// translator observed of it.
-impl Emittable<CapsuleTranslator> for Herdr {
-    fn emit(&self, _translator: &CapsuleTranslator) -> ExternalOutcome {
-        match &self.verb {
+impl Emittable for HerdrCall {
+    type Outcome = ExternalOutcome;
+
+    fn emit(&self) -> ExternalOutcome {
+        match &self.herdr.verb {
             Verb::WorkspaceCreate(command) => self.commanded(command),
             Verb::WorkspaceList => self.commanded(&ListArgument::Workspace),
             Verb::AgentStart(command) => self.commanded(command),
@@ -44,21 +45,26 @@ trait Commanding {
     fn commanded<Command: ExternalCommand>(&self, command: &Command) -> ExternalOutcome;
 }
 
-impl Commanding for Herdr {
+impl Commanding for HerdrCall {
     fn commanded<Command: ExternalCommand>(&self, command: &Command) -> ExternalOutcome {
-        let mut arguments = vec!["--session".to_owned(), self.session.0.clone()];
+        let mut arguments = vec!["--session".to_owned(), self.herdr.session.0.clone()];
         arguments.extend(command.arguments());
-        let returned = match self.program.call(&arguments, &self.bounds) {
-            Ok(returned) => returned,
-            Err(unreturned) => {
-                eprintln!("herdr call returned nothing: {unreturned}");
+        let call = ProcessCall {
+            program: self.program.clone(),
+            arguments: Arguments(arguments.into_iter().map(Argument).collect()),
+            bounds: self.bounds.clone(),
+        };
+        let returned = match call.emit() {
+            ProcessOutcome::Returned(returned) => returned,
+            ProcessOutcome::Unstarted(_) | ProcessOutcome::Unfinished(_) => {
+                // Neither is an observation made by herdr.
                 return ExternalOutcome::Uncertain;
             }
         };
         if !returned.status.success() {
             return refusal_or_uncertain(&returned, command.response_id());
         }
-        command.decode_success(&returned.stdout, &self.session)
+        command.decode_success(&returned.stdout, &self.herdr.session)
     }
 }
 
@@ -70,7 +76,7 @@ impl Arguable for WorkspaceCreate_Data {
             "--cwd".into(),
             self.root.0.clone(),
             "--label".into(),
-            emission_capsule_nexus::managed_workspace_label(&self.creation_id).0,
+            crate::managed_workspace_label(&self.creation_id).0,
         ];
         for variable in &self.variable_vector {
             arguments.push("--env".into());

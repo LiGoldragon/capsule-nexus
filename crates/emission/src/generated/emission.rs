@@ -7,9 +7,15 @@
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
+pub struct HerdrCall {
+    pub program: translator_contract::Program,
+    pub bounds: translator_contract::Bounds,
+    pub herdr: Herdr,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub struct Herdr {
-    pub program: translator_library::Program,
-    pub bounds: translator_library::Bounds,
     pub session: signal_capsule_nexus::Session,
     pub verb: Verb,
 }
@@ -126,14 +132,13 @@ pub enum ExternalOutcome {
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub enum Emission {
-    Herdr(Herdr),
+    HerdrCall(HerdrCall),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "datom", derive(datom_codec::Datomizable, datom_codec::Composing))]
 pub enum Outcome {
     ExternalOutcome(ExternalOutcome),
-    LaneFailed(nexus_exchange::LaneFailure),
 }
 #[rustfmt::skip]
 pub trait Emitted {
@@ -144,6 +149,6 @@ pub trait Emittable<Translator>: Emitted {
     fn emit(&self, translator: &Translator) -> Self::Outcome;
 }
 #[rustfmt::skip]
-impl Emitted for Herdr {
+impl Emitted for HerdrCall {
     type Outcome = ExternalOutcome;
 }

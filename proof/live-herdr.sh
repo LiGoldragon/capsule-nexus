@@ -13,10 +13,11 @@ else
 fi
 export XDG_RUNTIME_DIR=$base/run
 export HOME=$base/home
-one="$XDG_RUNTIME_DIR/metaflow/one"
-two="$XDG_RUNTIME_DIR/metaflow/two"
-state_one="$HOME/.local/state/metaflow/one"
-state_two="$HOME/.local/state/metaflow/two"
+export XDG_STATE_HOME=$HOME/.local/state
+one="$XDG_RUNTIME_DIR/nexus/one"
+two="$XDG_RUNTIME_DIR/nexus/two"
+state_one="$XDG_STATE_HOME/nexus/one"
+state_two="$XDG_STATE_HOME/nexus/two"
 mkdir -p "$one" "$two" "$state_one" "$state_two" "$base/work-one" "$base/work-two"
 pids=()
 sessions=("${tag}-one" "${tag}-two")

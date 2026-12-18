@@ -1,22 +1,28 @@
 [package]
 name = "emission-capsule-nexus"
-version = "0.7.0"
+version = "0.7.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [features]
 default = []
-datom = ["signal-capsule-nexus/datom", "nexus-exchange/datom", "translator-library/datom", "dep:datom-codec", "dep:protos"]
+herdr = ["dep:serde", "dep:serde_json", "translator-contract/process"]
+datom = ["signal-capsule-nexus/datom", "translator-contract/datom", "dep:datom-codec", "dep:protos"]
 
 [dependencies]
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526", optional = true }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598", optional = true }
-nexus-exchange.workspace = true
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 signal.workspace = true
 signal-capsule-nexus.workspace = true
-translator-library = { path = "../translator-library" }
+translator-contract.workspace = true
+
+[[test]]
+name = "herdr"
+required-features = ["herdr"]
 
 [lints.rust]
 unsafe_code = "forbid"

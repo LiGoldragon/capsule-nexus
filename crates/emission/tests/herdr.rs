@@ -1,10 +1,8 @@
 use emission_capsule_nexus::{
-    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, SendKeys_Data, Verb,
+    AgentPrompt_Data, AgentStart_Data, ExternalOutcome, Herdr, HerdrCall, Timeout, SendKeys_Data, Verb,
     WorkspaceCreate_Data,
 };
-use capsule_nexus_translator::CapsuleTranslator;
-use emission_capsule_nexus::{Emittable, Timeout};
-use translator_library::{Bounds, OutputLimit};
+use translator_contract::{Bounds, Emittable, OutputLimit, Program as ContractProgram, Timeout as ProcessTimeout};
 use signal_capsule_nexus::{
     AgentKind, AgentName, Command, Executable, Keys, Name, PaneId, Program, Root, Session, State,
     Text, Value, Variable,
@@ -58,19 +56,18 @@ impl Fixture {
 
     /// The emission of `verb` on this fixture's herdr, its call bounded by
     /// `timeout` milliseconds.
-    fn herdr_within(&self, timeout: i64, verb: Verb) -> Herdr {
-        Herdr {
-            program: translator_library::Program(self.executable.to_string_lossy().into_owned()),
+    fn herdr_within(&self, timeout: i64, verb: Verb) -> HerdrCall {
+        HerdrCall {
+            program: ContractProgram(self.executable.to_string_lossy().into_owned()),
             bounds: Bounds {
-                timeout: translator_library::Timeout(timeout),
+                timeout: ProcessTimeout(timeout),
                 output_limit: OutputLimit(64 * 1024),
             },
-            session: Session("main".into()),
-            verb,
+            herdr: Herdr { session: Session("main".into()), verb },
         }
     }
 
-    fn herdr(&self, verb: Verb) -> Herdr {
+    fn herdr(&self, verb: Verb) -> HerdrCall {
         self.herdr_within(5_000, verb)
     }
 
@@ -92,8 +89,8 @@ impl Drop for Fixture {
 }
 
 /// Emits as the Capsule's translator does.
-fn execute(herdr: &Herdr) -> ExternalOutcome {
-    herdr.emit(&CapsuleTranslator)
+fn execute(herdr: &HerdrCall) -> ExternalOutcome {
+    herdr.emit()
 }
 
 const SUCCESS_SCRIPT: &str = r#"

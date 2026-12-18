@@ -7,7 +7,7 @@
 
 use shared_translator::Caller;
 use signal::Contracted;
-use translator_library::{Answered, Enveloping, NexusFailure};
+use translator_contract::{Answered, Enveloping, NexusFailure};
 
 /// The authored source of the public call contract, whose digest greets the
 /// public socket.
@@ -42,8 +42,8 @@ impl Enveloping for crate::public_call::Input {
 impl Answered for crate::public_call::Output {
     type Output = signal_capsule_nexus::Output;
 
-    fn answered(self) -> Result<signal_capsule_nexus::Output, NexusFailure> {
-        match self {
+    fn answered(response: Self) -> Result<signal_capsule_nexus::Output, NexusFailure> {
+        match response {
             Self::Answered(output) => Ok(output.0),
             Self::Failed(message) => Err(NexusFailure(message)),
         }
@@ -67,8 +67,8 @@ impl Enveloping for crate::meta_call::Input {
 impl Answered for crate::meta_call::Output {
     type Output = meta_signal_capsule_nexus::Output;
 
-    fn answered(self) -> Result<meta_signal_capsule_nexus::Output, NexusFailure> {
-        match self {
+    fn answered(response: Self) -> Result<meta_signal_capsule_nexus::Output, NexusFailure> {
+        match response {
             Self::Answered(output) => Ok(output.0),
             Self::Failed(message) => Err(NexusFailure(message)),
         }

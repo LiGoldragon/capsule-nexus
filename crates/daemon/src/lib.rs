@@ -2,10 +2,13 @@
 //! bodies its sockets are served with. The serving itself is every Nexus's,
 //! in `nexus-serving`.
 
+mod observation;
+use observation::ReadingHerdr;
+
 use capsule_nexus_wire::CapsuleNexus;
 use meta_signal_capsule_nexus::{BootstrapRefusal, Message, SocketPath};
 use nexus_serving::{
-    Closable, Closing, EmissionLane, Emitting, LaneFailure, Listeners, Listening,
+    Closable, Closing, EmissionLane, Emitting, Unobserved, Listeners, Listening,
     MetaAnswering, PeerAdmitting, PublicServing, Reply, SubscriptionClosing, TransportBounded,
 };
 use std::sync::{Arc, RwLock};
@@ -67,7 +70,7 @@ impl Bootstrap {
         Arc::clone(&self.store)
     }
 
-    /// The next meta connection from the paired translator, to be served on
+    /// The next meta connection, to be served on
     /// the runtime by [`MetaConnection`].
     pub fn accept_meta(&self) -> std::io::Result<std::os::unix::net::UnixStream> {
         self.listeners.accept_meta()
@@ -124,17 +127,9 @@ impl MetaAnswering for Bootstrap {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublicAuthority {
+    Unbound,
     Translator,
     Peer { peer_id: shared_translator::PeerId, generation: u64 },
-}
-
-impl PublicAuthority {
-    pub fn peer_grant(&self) -> Option<(shared_translator::PeerId, u64)> {
-        match self {
-            Self::Translator => None,
-            Self::Peer { peer_id, generation } => Some((peer_id.clone(), *generation)),
-        }
-    }
 }
 
 /// The public socket admits, besides the paired translator, each peer bound
@@ -146,37 +141,20 @@ impl PeerAdmitting for ConfigurationStore {
         PublicAuthority::Translator
     }
 
-    fn peer(&self, caller: &shared_translator::Caller) -> Option<PublicAuthority> {
+    fn peer(&self, caller: &shared_translator::Caller) -> PublicAuthority {
         self.peer_for(caller)
-            .map(|(peer_id, generation)| PublicAuthority::Peer { peer_id, generation })
+            .map_or(PublicAuthority::Unbound, |(peer_id, generation)| PublicAuthority::Peer { peer_id, generation })
     }
 }
 
-pub fn principal_for(
-    authority: &PublicAuthority,
-    actual: &shared_translator::Caller,
-    serialized: &shared_translator::Caller,
-) -> std::io::Result<shared_translator::Principal> {
-    match authority {
-        PublicAuthority::Translator => Ok(shared_translator::Principal::Login(
-            serialized.user_id,
-        )),
-        PublicAuthority::Peer { peer_id, .. }
-            if serialized.user_id == actual.user_id
-                && serialized.process_id == actual.process_id =>
-        {
-            Ok(shared_translator::Principal::Peer(peer_id.clone()))
-        }
-        PublicAuthority::Peer { .. } => Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "configured peer serialized a different Caller",
-        )),
-    }
+/// Who an exchange acts for. An unbound connection still receives a typed
+/// answer; it gains no principal or subscription.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PublicGrant {
+    Login(shared_translator::UserId),
+    Peer { peer_id: shared_translator::PeerId, generation: u64 },
+    Unbound,
 }
-
-/// Who an exchange is answered for: its principal, and the peer grant it was
-/// admitted under.
-pub type PublicGrant = (shared_translator::Principal, Option<(shared_translator::PeerId, u64)>);
 
 /// The public socket's bodies: every exchange is a Call carrying its Caller,
 /// admitted under the connection's authority, attempted on the state the
@@ -208,21 +186,20 @@ impl PublicServing for Dispatcher {
         query: Self::Query,
     ) -> Option<(PublicGrant, signal_capsule_nexus::Input)> {
         let capsule_nexus_wire::public_call::Input::Call(call) = query;
-        let peer_grant = authority.peer_grant();
-        if let Some((peer_id, generation)) = &peer_grant {
-            if !self.peer_grant_is_current(caller, peer_id, *generation) {
-                eprintln!("Capsule Nexus public request failed: configured peer binding changed before request dispatch");
-                return None;
-            }
-        }
-        let principal = match principal_for(authority, caller, &call.caller) {
-            Ok(principal) => principal,
-            Err(error) => {
-                eprintln!("Capsule Nexus public request failed: {error}");
-                return None;
+        let grant = match authority {
+            PublicAuthority::Unbound => PublicGrant::Unbound,
+            PublicAuthority::Translator => PublicGrant::Login(call.caller.user_id),
+            PublicAuthority::Peer { peer_id, generation } => {
+                if !self.peer_grant_is_current(caller, peer_id, *generation) {
+                    PublicGrant::Unbound
+                } else if &call.caller != caller {
+                    return None;
+                } else {
+                    PublicGrant::Peer { peer_id: peer_id.clone(), generation: *generation }
+                }
             }
         };
-        Some(((principal, peer_grant), call.public_input.0))
+        Some((grant, call.public_input.0))
     }
 
     fn answer(
@@ -232,7 +209,12 @@ impl PublicServing for Dispatcher {
         configuration: Arc<ReadyCoreConfiguration>,
     ) -> Reply<signal_capsule_nexus::Output, signal_capsule_nexus::Panes, signal_capsule_nexus::Known>
     {
-        match self.dispatch_as(grant.0, input, configuration) {
+        let principal = match grant {
+            PublicGrant::Unbound => return Reply::Once(signal_capsule_nexus::Output::UnboundPeer),
+            PublicGrant::Login(uid) => shared_translator::Principal::Login(uid),
+            PublicGrant::Peer { peer_id, .. } => shared_translator::Principal::Peer(peer_id),
+        };
+        match self.dispatch_as(principal, input, configuration) {
             signal_capsule_nexus::Answer::Once(response) => Reply::Once(response),
             signal_capsule_nexus::Answer::Subscribed(stream) => Reply::Subscribed(stream),
         }
@@ -240,18 +222,12 @@ impl PublicServing for Dispatcher {
 
     /// A configured peer's subscription is withdrawn with its binding.
     fn carried(&self, grant: &PublicGrant, closing: &Arc<SubscriptionClosing>) -> bool {
-        let (principal, peer_grant) = grant;
-        if let shared_translator::Principal::Peer(peer_id) = principal {
-            let registered = peer_grant.as_ref().is_some_and(|(granted_id, generation)| {
-                granted_id == peer_id
-                    && self.configuration.register_peer_subscriber(peer_id, *generation, closing)
-            });
-            if !registered {
-                eprintln!("Capsule Nexus subscription failed: configured peer binding changed before subscription registration");
-                return false;
-            }
+        match grant {
+            PublicGrant::Login(_) => true,
+            PublicGrant::Peer { peer_id, generation } =>
+                self.configuration.register_peer_subscriber(peer_id, *generation, closing),
+            PublicGrant::Unbound => false,
         }
-        true
     }
 
     fn answered(output: signal_capsule_nexus::Output) -> capsule_nexus_wire::public_call::Output {
@@ -300,10 +276,7 @@ pub trait ExternalEmitter: Send + Sync {
     ) -> EmissionResult;
 }
 
-pub enum EmissionResult {
-    External(emission_capsule_nexus::ExternalOutcome),
-    Unavailable(signal_capsule_nexus::TransportRefusal),
-}
+pub type EmissionResult = Result<emission_capsule_nexus::ExternalOutcome, Unobserved>;
 
 /// The emitter that sends each herdr call to the translator on the emission
 /// lane.
@@ -374,13 +347,13 @@ impl Capsule {
         pending: Vec<capsule_nexus_core::generated::memory::PendingCreation>,
         adoption: Option<Adoption>,
         external: capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
-    ) -> signal_capsule_nexus::Outcome {
+    ) -> capsule_nexus_core::Completion {
         if let Some((panes, workspaces)) = &adoption {
             adopt_pending_creations(self, &pending, panes, workspaces);
         }
         let protected = protect_newer_state(self, &session, &captured);
         let outcome = self.core.list(session.clone(), protected, external);
-        if matches!(outcome, signal_capsule_nexus::Outcome::Listed(_)) {
+        if matches!(outcome, Ok(signal_capsule_nexus::Outcome::Listed(_))) {
             if let Ok(owned) = self.core.owned_in_session(&session) {
                 for owned in owned {
                     bump_revision(&mut self.revisions, owned.pane);
@@ -406,7 +379,7 @@ impl Capsule {
         };
         let Some(next) = self.next_creation_sequence.checked_add(1) else {
             return Err(signal_capsule_nexus::Outcome::StoreRefused(signal_capsule_nexus::StoreRefusal {
-                memory_refusal: signal_capsule_nexus::MemoryRefusal(signal_capsule_nexus::Message(
+                matrix_refusal: signal_capsule_nexus::MatrixRefusal(signal_capsule_nexus::Message(
                     "creation sequence exhausted".into(),
                 )),
                 store_phase: signal_capsule_nexus::StorePhase::BeforeEmission,
@@ -428,9 +401,9 @@ impl Capsule {
         creation_id: signal_capsule_nexus::CreationId,
         principal: shared_translator::Principal,
         external: capsule_nexus_core::ExternalResult<signal_capsule_nexus::Pane>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         let outcome = self.core.create(creation_id, external);
-        if let signal_capsule_nexus::Outcome::Created(pane) = &outcome {
+        if let Ok(signal_capsule_nexus::Outcome::Created(pane)) = &outcome {
             self.revisions.insert(pane.clone(), 1);
             self.principals.insert(pane.clone(), principal);
         }
@@ -466,10 +439,10 @@ impl Capsule {
         command: signal_capsule_nexus::Command,
         label: signal_capsule_nexus::Label,
         external: capsule_nexus_core::ExternalResult<signal_capsule_nexus::State>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         self.finish_reservation(&pane, token);
         let outcome = self.core.start(pane.clone(), command, label, external);
-        if matches!(outcome, signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) {
+        if matches!(outcome, Ok(signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) | Err(Unobserved::Unanswered)) {
             bump_revision(&mut self.revisions, pane);
         }
         Ok(outcome)
@@ -482,10 +455,10 @@ impl Capsule {
         token: u64,
         text: signal_capsule_nexus::Text,
         external: capsule_nexus_core::ExternalResult<()>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         self.finish_reservation(&pane, token);
         let outcome = self.core.prompt(pane.clone(), text, external);
-        if matches!(outcome, signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) {
+        if matches!(outcome, Ok(signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) | Err(Unobserved::Unanswered)) {
             bump_revision(&mut self.revisions, pane);
         }
         Ok(outcome)
@@ -498,10 +471,10 @@ impl Capsule {
         token: u64,
         keys: signal_capsule_nexus::Keys,
         external: capsule_nexus_core::ExternalResult<()>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         self.finish_reservation(&pane, token);
         let outcome = self.core.press(pane.clone(), keys, external);
-        if matches!(outcome, signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) {
+        if matches!(outcome, Ok(signal_capsule_nexus::Outcome::Done | signal_capsule_nexus::Outcome::Uncertain) | Err(Unobserved::Unanswered)) {
             bump_revision(&mut self.revisions, pane);
         }
         Ok(outcome)
@@ -513,13 +486,13 @@ impl Capsule {
         pane: signal_capsule_nexus::Pane,
         token: u64,
         external: capsule_nexus_core::ExternalResult<()>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         self.finish_reservation(&pane, token);
         let outcome = self.core.close(pane.clone(), external);
-        if outcome == signal_capsule_nexus::Outcome::Done {
+        if outcome == Ok(signal_capsule_nexus::Outcome::Done) {
             self.revisions.remove(&pane);
             self.principals.remove(&pane);
-        } else if outcome == signal_capsule_nexus::Outcome::Uncertain {
+        } else if matches!(outcome, Ok(signal_capsule_nexus::Outcome::Uncertain) | Err(Unobserved::Unanswered)) {
             bump_revision(&mut self.revisions, pane);
         }
         Ok(outcome)
@@ -552,9 +525,9 @@ impl Capsule {
         pending: Vec<capsule_nexus_core::generated::memory::PendingCreation>,
         adoption: Option<Adoption>,
         external: capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
-    ) -> Result<signal_capsule_nexus::Outcome, std::convert::Infallible> {
+    ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         let outcome = self.reconciled(session, captured, pending, adoption, external);
-        Ok(filter_listing(outcome, &principal, &self.principals))
+        Ok(outcome.map(|observed| filter_listing(observed, &principal, &self.principals)))
     }
 
     /// Reconciles the session's own observation, which feeds its subscribers.
@@ -567,7 +540,7 @@ impl Capsule {
         adoption: Option<Adoption>,
         external: capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
     ) {
-        self.reconciled(session, captured, pending, adoption, external);
+        let _ = self.reconciled(session, captured, pending, adoption, external);
     }
 
     /// Opens a stream on the session's Publisher, a new one made at the
@@ -582,7 +555,7 @@ impl Capsule {
         use futures_util::StreamExt;
         let capacity = self.subscriber_capacity.ok_or_else(|| {
             signal_capsule_nexus::Outcome::StoreRefused(signal_capsule_nexus::StoreRefusal {
-                memory_refusal: signal_capsule_nexus::MemoryRefusal(signal_capsule_nexus::Message(
+                matrix_refusal: signal_capsule_nexus::MatrixRefusal(signal_capsule_nexus::Message(
                     "subscriber capacity is not configured".into(),
                 )),
                 store_phase: signal_capsule_nexus::StorePhase::BeforeEmission,
@@ -693,9 +666,11 @@ fn settled<T, M>(asked: Result<T, kameo::error::SendError<M, signal_capsule_nexu
 /// An actor step that ends an attempt: its outcome, or Uncertain when the
 /// actor that owns the state is gone.
 fn concluded<M>(
-    asked: Result<signal_capsule_nexus::Outcome, kameo::error::SendError<M, std::convert::Infallible>>,
-) -> signal_capsule_nexus::Outcome {
-    asked.unwrap_or(signal_capsule_nexus::Outcome::Uncertain)
+    output: impl FnOnce(signal_capsule_nexus::Outcome) -> signal_capsule_nexus::Output,
+    asked: Result<capsule_nexus_core::Completion, kameo::error::SendError<M, std::convert::Infallible>>,
+) -> signal_capsule_nexus::Output {
+    asked.unwrap_or(Ok(signal_capsule_nexus::Outcome::Uncertain))
+        .map_or_else(signal_capsule_nexus::Output::Unobserved, output)
 }
 
 impl Dispatcher {
@@ -733,7 +708,7 @@ impl Dispatcher {
         configuration: Arc<ReadyCoreConfiguration>,
     ) -> signal_capsule_nexus::Answer {
         use emission_capsule_nexus::{
-            AgentPrompt_Data, AgentStart_Data, SendKeys_Data, Verb, WorkspaceCreate_Data,
+            AgentPrompt_Data, AgentStart_Data, Herdr, SendKeys_Data, Verb, WorkspaceCreate_Data,
         };
         use capsule_nexus_core::generated::operation::Operation;
         use signal_capsule_nexus::{Answer, Output};
@@ -756,24 +731,24 @@ impl Dispatcher {
                 };
                 let external = self.execute(
                     &configuration,
-                    configuration.herdr(
-                        workspace.session.clone(),
-                        Verb::WorkspaceCreate(WorkspaceCreate_Data {
+                    Herdr {
+                        session: workspace.session.clone(),
+                        verb: Verb::WorkspaceCreate(WorkspaceCreate_Data {
                             creation_id: creation_id.clone(),
                             root: workspace.root.clone(),
                             variable_vector: workspace.variable_vector.clone(),
                         }),
-                    ),
+                    },
                 );
-                Output::Created(concluded(
+                concluded(Output::Created,
                     self.capsule
                         .ask(FinishCreation {
                             creation_id,
                             principal,
-                            external: created_result(external),
+                            external: external.created(),
                         })
                         .blocking_send(),
-                ))
+                )
             }
             Operation::Starting(start) => {
                 let token = match self.reserve(&principal, &start.pane) {
@@ -783,9 +758,9 @@ impl Dispatcher {
                 let command = start.command.clone();
                 let external = self.execute(
                     &configuration,
-                    configuration.herdr(
-                        start.pane.session.clone(),
-                        Verb::AgentStart(AgentStart_Data {
+                    Herdr {
+                        session: start.pane.session.clone(),
+                        verb: Verb::AgentStart(AgentStart_Data {
                             pane_id: start.pane.pane_id.clone(),
                             command: start.command,
                             timeout: emission_capsule_nexus::Timeout(
@@ -793,19 +768,19 @@ impl Dispatcher {
                                     .expect("validated i64 millisecond timeout"),
                             ),
                         }),
-                    ),
+                    },
                 );
-                Output::Started(concluded(
+                concluded(Output::Started,
                     self.capsule
                         .ask(FinishStart {
                             pane: start.pane,
                             token,
                             command,
                             label: start.label,
-                            external: started_result(external),
+                            external: external.started(),
                         })
                         .blocking_send(),
-                ))
+                )
             }
             Operation::Prompting(prompt) => {
                 let token = match self.reserve(&principal, &prompt.pane) {
@@ -815,24 +790,24 @@ impl Dispatcher {
                 let text = prompt.text.clone();
                 let external = self.execute(
                     &configuration,
-                    configuration.herdr(
-                        prompt.pane.session.clone(),
-                        Verb::AgentPrompt(AgentPrompt_Data {
+                    Herdr {
+                        session: prompt.pane.session.clone(),
+                        verb: Verb::AgentPrompt(AgentPrompt_Data {
                             pane_id: prompt.pane.pane_id.clone(),
                             text: prompt.text,
                         }),
-                    ),
+                    },
                 );
-                Output::Prompted(concluded(
+                concluded(Output::Prompted,
                     self.capsule
                         .ask(FinishPrompt {
                             pane: prompt.pane,
                             token,
                             text,
-                            external: done_result(external),
+                            external: external.done(),
                         })
                         .blocking_send(),
-                ))
+                )
             }
             Operation::Pressing(press) => {
                 let token = match self.reserve(&principal, &press.pane) {
@@ -842,24 +817,24 @@ impl Dispatcher {
                 let keys = press.keys.clone();
                 let external = self.execute(
                     &configuration,
-                    configuration.herdr(
-                        press.pane.session.clone(),
-                        Verb::SendKeys(SendKeys_Data {
+                    Herdr {
+                        session: press.pane.session.clone(),
+                        verb: Verb::SendKeys(SendKeys_Data {
                             pane_id: press.pane.pane_id.clone(),
                             keys: press.keys,
                         }),
-                    ),
+                    },
                 );
-                Output::Pressed(concluded(
+                concluded(Output::Pressed,
                     self.capsule
                         .ask(FinishPress {
                             pane: press.pane,
                             token,
                             keys,
-                            external: done_result(external),
+                            external: external.done(),
                         })
                         .blocking_send(),
-                ))
+                )
             }
             Operation::Closing(pane) => {
                 let token = match self.reserve(&principal, &pane) {
@@ -868,20 +843,20 @@ impl Dispatcher {
                 };
                 let external = self.execute(
                     &configuration,
-                    configuration.herdr(
-                        pane.session.clone(),
-                        Verb::PaneClose(pane.pane_id.clone()),
-                    ),
+                    Herdr {
+                        session: pane.session.clone(),
+                        verb: Verb::PaneClose(pane.pane_id.clone()),
+                    },
                 );
-                Output::Closed(concluded(
+                concluded(Output::Closed,
                     self.capsule
                         .ask(FinishClose {
                             pane,
                             token,
-                            external: closed_result(external),
+                            external: external.closed(),
                         })
                         .blocking_send(),
-                ))
+                )
             }
             Operation::Listing(session) => {
                 let (captured, pending, owners) =
@@ -893,7 +868,7 @@ impl Dispatcher {
                     return Answer::Once(Output::Listed(signal_capsule_nexus::Outcome::Listed(Vec::new())));
                 }
                 let (adoption, external) = self.observed(&configuration, &session, &pending);
-                Output::Listed(concluded(
+                concluded(Output::Listed,
                     self.capsule
                         .ask(FinishListing {
                             principal,
@@ -904,7 +879,7 @@ impl Dispatcher {
                             external,
                         })
                         .blocking_send(),
-                ))
+                )
             }
         };
         Answer::Once(response)
@@ -986,41 +961,31 @@ impl Dispatcher {
         Option<Adoption>,
         capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
     ) {
-        use emission_capsule_nexus::Verb;
+        use emission_capsule_nexus::{Herdr, Verb};
         let panes = self.execute(
             configuration,
-            configuration.herdr(
-                session.clone(),
-                Verb::PaneList,
-            ),
+            Herdr {
+                session: session.clone(),
+                verb: Verb::PaneList,
+            },
         );
-        let (pane_listings, external) = match pane_listing_result(panes) {
-            Ok(panes) => {
-                let agents = self.execute(
-                    configuration,
-                    configuration.herdr(
-                        session.clone(),
-                        Verb::AgentList,
-                    ),
-                );
-                let external = join_listings(panes.clone(), agent_listing_result(agents));
-                (Some(panes), external)
-            }
+        let panes = match panes.panes() {
+            Ok(listing) => listing,
+            Err(result) => return (None, result),
+        };
+        let agents = self.execute(configuration, Herdr {
+            session: session.clone(), verb: Verb::AgentList,
+        });
+        let external = join_listings(panes.clone(), agents.agents());
+        if pending.is_empty() || !matches!(external, capsule_nexus_core::ExternalResult::Succeeded(_)) {
+            return (None, external);
+        }
+        match self.execute(configuration, Herdr {
+            session: session.clone(), verb: Verb::WorkspaceList,
+        }).workspaces() {
+            Ok(workspaces) => (Some((panes, workspaces)), external),
             Err(result) => (None, result),
-        };
-        let workspace_listings = if pending.is_empty() {
-            None
-        } else {
-            workspace_listing_result(self.execute(
-                configuration,
-                configuration.herdr(
-                    session.clone(),
-                    Verb::WorkspaceList,
-                ),
-            ))
-            .ok()
-        };
-        (pane_listings.zip(workspace_listings), external)
+        }
     }
 
     pub fn peer_grant_is_current(
@@ -1064,22 +1029,11 @@ impl ExternalEmitter for SocketEmitter {
         herdr: emission_capsule_nexus::Herdr,
     ) -> EmissionResult {
         let emitted = self.lane.emit::<_, emission_capsule_nexus::Outcome>(
-            &emission_capsule_nexus::Emission::Herdr(herdr),
+            &emission_capsule_nexus::Emission::HerdrCall(configuration.bind(herdr)),
             configuration.transport_timeout,
             configuration.frame_capacity_bytes,
         );
-        // A failed lane is the outcome's own variant: the effect not done is
-        // the translator unavailable, the effect perhaps done is uncertain,
-        // and neither is ever an outcome the world answered.
-        match emitted {
-            emission_capsule_nexus::Outcome::ExternalOutcome(outcome) => EmissionResult::External(outcome),
-            emission_capsule_nexus::Outcome::LaneFailed(
-                LaneFailure::Unsubmitted(fault) | LaneFailure::Declined(fault),
-            ) => unavailable_transport(self.lane.translator_socket(), fault.0),
-            emission_capsule_nexus::Outcome::LaneFailed(LaneFailure::Unanswered(_)) => {
-                EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Uncertain)
-            }
-        }
+        emitted.map(|emission_capsule_nexus::Outcome::ExternalOutcome(observed)| observed)
     }
 }
 
@@ -1130,134 +1084,6 @@ fn filter_listing(
     }
 }
 
-fn unavailable_transport(path: &std::path::Path, message: String) -> EmissionResult {
-    EmissionResult::Unavailable(signal_capsule_nexus::TransportRefusal {
-        socket_path: signal_capsule_nexus::SocketPath(path.display().to_string()),
-        message: signal_capsule_nexus::Message(message),
-    })
-}
-
-fn done_result(outcome: EmissionResult) -> capsule_nexus_core::ExternalResult<()> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Done) => {
-            capsule_nexus_core::ExternalResult::Succeeded(())
-        }
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            capsule_nexus_core::ExternalResult::Refused(refusal)
-        }
-        EmissionResult::Unavailable(refusal) => {
-            capsule_nexus_core::ExternalResult::Unavailable(refusal)
-        }
-        _ => capsule_nexus_core::ExternalResult::Uncertain,
-    }
-}
-
-fn is_absent_close(outcome: &EmissionResult) -> bool {
-    matches!(
-        outcome,
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal))
-            if refusal.error_code.0 == "pane_not_found"
-    )
-}
-
-fn closed_result(outcome: EmissionResult) -> capsule_nexus_core::ExternalResult<()> {
-    if is_absent_close(&outcome) {
-        capsule_nexus_core::ExternalResult::Succeeded(())
-    } else {
-        done_result(outcome)
-    }
-}
-
-fn started_result(
-    outcome: EmissionResult,
-) -> capsule_nexus_core::ExternalResult<signal_capsule_nexus::State> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Started(state)) => {
-            capsule_nexus_core::ExternalResult::Succeeded(state)
-        }
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            capsule_nexus_core::ExternalResult::Refused(refusal)
-        }
-        EmissionResult::Unavailable(refusal) => {
-            capsule_nexus_core::ExternalResult::Unavailable(refusal)
-        }
-        _ => capsule_nexus_core::ExternalResult::Uncertain,
-    }
-}
-
-fn created_result(
-    outcome: EmissionResult,
-) -> capsule_nexus_core::ExternalResult<signal_capsule_nexus::Pane> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Created(pane)) => {
-            capsule_nexus_core::ExternalResult::Succeeded(pane)
-        }
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            capsule_nexus_core::ExternalResult::Refused(refusal)
-        }
-        EmissionResult::Unavailable(refusal) => {
-            capsule_nexus_core::ExternalResult::Unavailable(refusal)
-        }
-        _ => capsule_nexus_core::ExternalResult::Uncertain,
-    }
-}
-
-fn pane_listing_result(
-    outcome: EmissionResult,
-) -> Result<
-    Vec<emission_capsule_nexus::PaneListing>,
-    capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
-> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Panes(observed)) => Ok(observed),
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            Err(capsule_nexus_core::ExternalResult::Refused(refusal))
-        }
-        EmissionResult::Unavailable(refusal) => {
-            Err(capsule_nexus_core::ExternalResult::Unavailable(refusal))
-        }
-        _ => Err(capsule_nexus_core::ExternalResult::Uncertain),
-    }
-}
-
-fn agent_listing_result(
-    outcome: EmissionResult,
-) -> Result<
-    Vec<emission_capsule_nexus::AgentListing>,
-    capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
-> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Agents(observed)) => Ok(observed),
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            Err(capsule_nexus_core::ExternalResult::Refused(refusal))
-        }
-        EmissionResult::Unavailable(refusal) => {
-            Err(capsule_nexus_core::ExternalResult::Unavailable(refusal))
-        }
-        _ => Err(capsule_nexus_core::ExternalResult::Uncertain),
-    }
-}
-
-fn workspace_listing_result(
-    outcome: EmissionResult,
-) -> Result<
-    Vec<emission_capsule_nexus::WorkspaceListing>,
-    capsule_nexus_core::ExternalResult<Vec<emission_capsule_nexus::PaneObservation>>,
-> {
-    match outcome {
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Workspaces(observed)) => {
-            Ok(observed)
-        }
-        EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Refused(refusal)) => {
-            Err(capsule_nexus_core::ExternalResult::Refused(refusal))
-        }
-        EmissionResult::Unavailable(refusal) => {
-            Err(capsule_nexus_core::ExternalResult::Unavailable(refusal))
-        }
-        _ => Err(capsule_nexus_core::ExternalResult::Uncertain),
-    }
-}
-
 fn adopt_pending_creations(
     state: &mut Capsule,
     pending: &[capsule_nexus_core::generated::memory::PendingCreation],
@@ -1288,7 +1114,7 @@ fn adopt_pending_creations(
                 creation.creation_id.clone(),
                 capsule_nexus_core::ExternalResult::Succeeded(pane.clone()),
             ),
-            signal_capsule_nexus::Outcome::Created(_)
+            Ok(signal_capsule_nexus::Outcome::Created(_))
         ) {
             state.principals.insert(pane.clone(), creation.principal.clone());
             state.revisions.insert(pane, 1);
@@ -1349,60 +1175,45 @@ fn join_listings(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadyCoreConfiguration {
     /// The herdr every emission calls.
-    pub herdr: translator_library::Program,
+    pub herdr: translator_contract::Program,
     /// How long one herdr call may run, a start apart.
     pub call_timeout: Duration,
     /// The bytes of output kept of one herdr call.
-    pub output_limit: translator_library::OutputLimit,
+    pub output_limit: translator_contract::OutputLimit,
     pub polling: Duration,
     pub start_timeout: Duration,
     pub frame_capacity_bytes: usize,
     pub transport_timeout: Duration,
 }
 
-/// The herdr call a configuration makes of a verb: the emission carries the
-/// herdr the Nexus is configured with and the bounds its call runs within,
-/// so the translator keeps neither.
-pub trait HerdrCalling {
-    fn herdr(
-        &self,
-        session: signal_capsule_nexus::Session,
-        verb: emission_capsule_nexus::Verb,
-    ) -> emission_capsule_nexus::Herdr;
+/// Bind execution policy once, as the value crosses the emission socket.
+pub trait BindingHerdr {
+    fn bind(&self, herdr: emission_capsule_nexus::Herdr) -> emission_capsule_nexus::HerdrCall;
 }
 
-impl HerdrCalling for ReadyCoreConfiguration {
-    /// A start runs as long as the start timeout lets it; every other call,
-    /// the call timeout.
-    fn herdr(
-        &self,
-        session: signal_capsule_nexus::Session,
-        verb: emission_capsule_nexus::Verb,
-    ) -> emission_capsule_nexus::Herdr {
-        let timeout = match &verb {
-            emission_capsule_nexus::Verb::AgentStart(_) => self.start_timeout,
-            _ => self.call_timeout,
+impl BindingHerdr for ReadyCoreConfiguration {
+    fn bind(&self, herdr: emission_capsule_nexus::Herdr) -> emission_capsule_nexus::HerdrCall {
+        let milliseconds = match &herdr.verb {
+            // The process deadline and the backend argument have one source.
+            emission_capsule_nexus::Verb::AgentStart(start) => start.timeout.0,
+            _ => i64::try_from(self.call_timeout.as_millis()).expect("validated i64 millisecond timeout"),
         };
-        emission_capsule_nexus::Herdr {
+        emission_capsule_nexus::HerdrCall {
             program: self.herdr.clone(),
-            bounds: translator_library::Bounds {
-                timeout: translator_library::Timeout(
-                    i64::try_from(timeout.as_millis())
-                        .expect("validated i64 millisecond timeout"),
-                ),
+            bounds: translator_contract::Bounds {
+                timeout: translator_contract::Timeout(milliseconds),
                 output_limit: self.output_limit,
             },
-            session,
-            verb,
+            herdr,
         }
     }
 }
 
 #[derive(Clone, Default)]
 struct PartialConfiguration {
-    herdr: Option<translator_library::Program>,
+    herdr: Option<translator_contract::Program>,
     call_timeout: Option<Duration>,
-    output_limit: Option<translator_library::OutputLimit>,
+    output_limit: Option<translator_contract::OutputLimit>,
     polling: Option<Duration>,
     start_timeout: Option<Duration>,
     frame_capacity_bytes: Option<usize>,
@@ -1470,7 +1281,7 @@ impl ConfigurationStore {
     ) -> meta_signal_capsule_nexus::Output {
         use meta_signal_capsule_nexus::Output;
         use meta_signal_capsule_nexus::{
-            ConfigurationRefusal, Invalid_Data, Message, Owner, SettingName,
+            ConfigurationRefusal, Invalid_Data, Message, Keeper, SettingName,
         };
         let _transaction = self
             .configuration_transaction
@@ -1489,7 +1300,7 @@ impl ConfigurationStore {
             meta_signal_capsule_nexus::Set::HerdrPath(value) => (
                 SettingName::HerdrPath,
                 std::path::Path::new(&value.0).is_absolute().then(|| {
-                    candidate.herdr = Some(translator_library::Program(value.0));
+                    candidate.herdr = Some(translator_contract::Program(value.0));
                 })
                 .is_some(),
             ),
@@ -1505,7 +1316,7 @@ impl ConfigurationStore {
                     .ok()
                     .filter(|limit| *limit > 0)
                     .map(|_| {
-                        candidate.output_limit = Some(translator_library::OutputLimit(value.0));
+                        candidate.output_limit = Some(translator_contract::OutputLimit(value.0));
                     })
                     .is_some(),
             ),
@@ -1513,7 +1324,7 @@ impl ConfigurationStore {
             // reads within the text limits it was started with.
             meta_signal_capsule_nexus::Set::TextBudget(_) => {
                 return Output::ConfigureRefused(ConfigurationRefusal::Invalid(Invalid_Data {
-                    owner: Owner::Translator,
+                    keeper: Keeper::Translator,
                     setting_name: SettingName::TextBudget,
                     message: Message(
                         "the translator reads within the text limits it was started with".into(),
@@ -1565,7 +1376,7 @@ impl ConfigurationStore {
         };
         if !valid {
             return Output::ConfigureRefused(ConfigurationRefusal::Invalid(Invalid_Data {
-                owner: Owner::Nexus,
+                keeper: Keeper::Nexus,
                 setting_name: name,
                 message: Message(
                     "invalid setting value".into(),
@@ -1623,7 +1434,7 @@ impl ConfigurationStore {
         }
         Output::Configured(meta_signal_capsule_nexus::Configured_Data {
             set: applied,
-            owner: Owner::Nexus,
+            keeper: Keeper::Nexus,
             readiness,
         })
     }
@@ -1681,7 +1492,7 @@ impl ConfigurationStore {
             _ => {
                 return Output::ConfigureRefused(ConfigurationRefusal::Invalid(
                     meta_signal_capsule_nexus::Invalid_Data {
-                        owner: meta_signal_capsule_nexus::Owner::Nexus,
+                        keeper: meta_signal_capsule_nexus::Keeper::Nexus,
                         setting_name: meta_signal_capsule_nexus::SettingName::Peer,
                         message: meta_signal_capsule_nexus::Message(
                             "a non-peer setting reached peer configuration".into(),
@@ -1693,7 +1504,7 @@ impl ConfigurationStore {
         let ready = self.current.read().unwrap_or_else(|p| p.into_inner());
         Output::Configured(meta_signal_capsule_nexus::Configured_Data {
             set: applied,
-            owner: meta_signal_capsule_nexus::Owner::Nexus,
+            keeper: meta_signal_capsule_nexus::Keeper::Nexus,
             readiness: if ready.is_some() { Readiness::Ready } else { readiness(&self.partial.read().unwrap_or_else(|p| p.into_inner())) },
         })
     }
@@ -1829,7 +1640,7 @@ fn checked_duration(milliseconds: i64) -> Option<Duration> {
 fn invalid_peer(message: &str) -> meta_signal_capsule_nexus::ConfigurationRefusal {
     meta_signal_capsule_nexus::ConfigurationRefusal::Invalid(
         meta_signal_capsule_nexus::Invalid_Data {
-            owner: meta_signal_capsule_nexus::Owner::Nexus,
+            keeper: meta_signal_capsule_nexus::Keeper::Nexus,
             setting_name: meta_signal_capsule_nexus::SettingName::Peer,
             message: meta_signal_capsule_nexus::Message(message.into()),
         },
@@ -1970,7 +1781,7 @@ mod tests {
                 signal::FrameCapacity::from(4096),
             )
             .expect("greeted");
-            let exchange = querying
+            querying
                 .open(Input::Call(Call_Data {
                     caller: shared_translator::Caller { user_id, ..caller },
                     public_input: capsule_nexus_wire::public_payload::Input(
@@ -1978,7 +1789,6 @@ mod tests {
                     ),
                 }))
                 .expect("subscribe");
-            assert_eq!(exchange, signal::FIRST_EXCHANGE);
             client
         }
     }
@@ -1992,7 +1802,7 @@ mod tests {
             _herdr: emission_capsule_nexus::Herdr,
         ) -> EmissionResult {
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            EmissionResult::External(emission_capsule_nexus::ExternalOutcome::Uncertain)
+            Ok(emission_capsule_nexus::ExternalOutcome::Uncertain)
         }
     }
 
@@ -2006,9 +1816,9 @@ mod tests {
 
     fn test_configuration() -> Arc<ReadyCoreConfiguration> {
         Arc::new(ReadyCoreConfiguration {
-            herdr: translator_library::Program("/test/herdr".into()),
+            herdr: translator_contract::Program("/test/herdr".into()),
             call_timeout: Duration::from_millis(15),
-            output_limit: translator_library::OutputLimit(4096),
+            output_limit: translator_contract::OutputLimit(4096),
             polling: Duration::from_millis(10),
             start_timeout: Duration::from_millis(20),
             frame_capacity_bytes: 4096,
@@ -2020,18 +1830,18 @@ mod tests {
     fn an_emission_carries_the_herdr_and_the_bounds_the_nexus_keeps() {
         use emission_capsule_nexus::{AgentStart_Data, Timeout, Verb};
         let configuration = test_configuration();
-        let listed = configuration.herdr(signal_capsule_nexus::Session("main".into()), Verb::PaneList);
-        assert_eq!(listed.program, translator_library::Program("/test/herdr".into()));
+        let listed = configuration.bind(emission_capsule_nexus::Herdr { session: signal_capsule_nexus::Session("main".into()), verb: Verb::PaneList });
+        assert_eq!(listed.program, translator_contract::Program("/test/herdr".into()));
         assert_eq!(
             listed.bounds,
-            translator_library::Bounds {
-                timeout: translator_library::Timeout(15),
-                output_limit: translator_library::OutputLimit(4096),
+            translator_contract::Bounds {
+                timeout: translator_contract::Timeout(15),
+                output_limit: translator_contract::OutputLimit(4096),
             }
         );
-        let started = configuration.herdr(
-            signal_capsule_nexus::Session("main".into()),
-            Verb::AgentStart(AgentStart_Data {
+        let started = configuration.bind(emission_capsule_nexus::Herdr {
+            session: signal_capsule_nexus::Session("main".into()),
+            verb: Verb::AgentStart(AgentStart_Data {
                 pane_id: signal_capsule_nexus::PaneId("pane".into()),
                 command: signal_capsule_nexus::Command {
                     agent_name: signal_capsule_nexus::AgentName("probe".into()),
@@ -2039,10 +1849,11 @@ mod tests {
                     executable: signal_capsule_nexus::Executable::Configured,
                     string_vector: Vec::new(),
                 },
-                timeout: Timeout(20),
+                timeout: Timeout(27),
             }),
-        );
-        assert_eq!(started.bounds.timeout, translator_library::Timeout(20));
+        });
+        assert_eq!(started.bounds.timeout, translator_contract::Timeout(27),
+            "the process deadline is the same value the Start will pass to Herdr");
     }
 
     fn test_pane() -> signal_capsule_nexus::Pane {
@@ -2123,29 +1934,24 @@ mod tests {
 
     #[test]
     fn configured_peer_cannot_forge_the_serialized_caller() {
-        use shared_translator::{PeerId, ProcessId, UserId};
-        let actual = shared_translator::Caller {
-            user_id: UserId(1000),
-            process_id: ProcessId(42),
-        };
-        let forged = shared_translator::Caller {
-            process_id: ProcessId(43),
-            ..actual.clone()
-        };
-        assert_eq!(
-            principal_for(
-                &PublicAuthority::Peer { peer_id: PeerId("peer".into()), generation: 1 },
-                &actual,
-                &actual,
-            ).expect("matching kernel Caller"),
-            shared_translator::Principal::Peer(PeerId("peer".into()))
-        );
-        assert_eq!(
-            principal_for(&PublicAuthority::Peer { peer_id: PeerId("peer".into()), generation: 1 }, &actual, &forged)
-                .expect_err("forged Caller rejected")
-                .kind(),
-            std::io::ErrorKind::PermissionDenied
-        );
+        use meta_signal_capsule_nexus::Set;
+        use shared_translator::{PeerBinding, PeerId, PeerIdentity};
+        let (client, _server) = std::os::unix::net::UnixStream::pair().expect("socket pair");
+        let actual = capsule_nexus_wire::frame::peer_caller(&client).expect("caller");
+        let peer_id = PeerId("peer".into());
+        let dispatcher = Dispatcher::with_emitter(&test_paths(), Arc::new(CountingEmitter(std::sync::atomic::AtomicUsize::new(0))));
+        assert!(matches!(
+            dispatcher.configuration.configure(Set::Peer(PeerBinding {
+                peer_id: peer_id.clone(),
+                peer_identity: PeerIdentity { user_id: actual.user_id, process_id: actual.process_id },
+            }), || Ok(())),
+            meta_signal_capsule_nexus::Output::Configured(_)
+        ));
+        let authority = dispatcher.configuration.peer(&actual);
+        let accepted = dispatcher.admitted(&authority, &actual, public_query("any", &actual));
+        assert!(matches!(accepted, Some((PublicGrant::Peer { peer_id: bound, .. }, _)) if bound == peer_id), "matching kernel Caller admitted as its bound peer");
+        let forged = shared_translator::Caller { process_id: shared_translator::ProcessId(actual.process_id.0 + 1), ..actual };
+        assert!(dispatcher.admitted(&authority, &actual, public_query("any", &forged)).is_none(), "forged Caller rejected");
     }
 
     #[test]
@@ -2286,10 +2092,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir(&directory).expect("fixture directory");
-        let herdr = test_configuration().herdr(
-            signal_capsule_nexus::Session("bounds".into()),
-            Verb::PaneList,
-        );
+        let herdr = emission_capsule_nexus::Herdr { session: signal_capsule_nexus::Session("bounds".into()), verb: Verb::PaneList };
 
         let timeout_socket = directory.join("timeout.sock");
         let timeout_listener = UnixListener::bind(&timeout_socket).expect("timeout listener");
@@ -2327,7 +2130,7 @@ mod tests {
         let began = Instant::now();
         assert!(matches!(
             emitter.emit(&configuration, herdr.clone()),
-            EmissionResult::External(ExternalOutcome::Started(
+            Ok(ExternalOutcome::Started(
                 signal_capsule_nexus::State::Idle
             ))
         ));
@@ -2343,10 +2146,7 @@ mod tests {
             lane: EmissionLane::from(capacity_socket),
         };
         configuration.frame_capacity_bytes = 1;
-        assert!(matches!(
-            emitter.emit(&configuration, herdr),
-            EmissionResult::Unavailable(_)
-        ));
+        assert!(emitter.emit(&configuration, herdr).is_err());
         capacity_peer.join().expect("capacity peer");
         std::fs::remove_dir_all(directory).expect("fixture cleanup");
     }
@@ -2357,7 +2157,8 @@ mod tests {
     /// and a close whose lane failed never reads as a pane already gone.
     #[test]
     fn a_failed_emission_lane_is_never_an_outcome_the_world_answered() {
-        use emission_capsule_nexus::{ExternalOutcome, Verb};
+        use signal::{ByteViewable, Signalizable};
+        use emission_capsule_nexus::Verb;
         use nexus_exchange::lane::{Kind, Lane, LaneReading, LaneWriting};
         use std::os::unix::net::UnixListener;
 
@@ -2367,10 +2168,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir(&directory).expect("fixture directory");
-        let herdr = test_configuration().herdr(
-            signal_capsule_nexus::Session("lane".into()),
-            Verb::PaneClose(signal_capsule_nexus::PaneId("pane".into())),
-        );
+        let herdr = emission_capsule_nexus::Herdr { session: signal_capsule_nexus::Session("lane".into()), verb: Verb::PaneClose(signal_capsule_nexus::PaneId("pane".into())) };
         let configuration = test_configuration();
         let translator = |name: &str, answer: Option<nexus_exchange::lane::Frame>| {
             let socket = directory.join(name);
@@ -2391,10 +2189,10 @@ mod tests {
             lane: EmissionLane::from(directory.join("absent.sock")),
         };
         let outcome = unreached.emit(&configuration, herdr.clone());
-        assert!(matches!(outcome, EmissionResult::Unavailable(_)));
+        assert!(matches!(outcome, Err(Unobserved::Unsubmitted)));
         assert!(matches!(
-            closed_result(outcome),
-            capsule_nexus_core::ExternalResult::Unavailable(_)
+            outcome.closed(),
+            capsule_nexus_core::ExternalResult::Unobserved(_)
         ));
 
         let (declining, answering) = translator(
@@ -2402,31 +2200,26 @@ mod tests {
             Some(nexus_exchange::lane::Frame {
                 lane: Lane::EmissionSignal,
                 kind: Kind::Failed,
-                payload: b"translator is awaiting settings".to_vec(),
+                payload: nexus_serving::Rejection::Unadmitted
+                    .signalize()
+                    .expect("rejection signal")
+                    .bytes()
+                    .to_vec(),
             }),
         );
         let outcome = declining.emit(&configuration, herdr.clone());
         answering.join().expect("declining translator");
-        assert!(
-            matches!(&outcome, EmissionResult::Unavailable(refusal)
-                if refusal.message.0 == "translator is awaiting settings"),
-        );
+        assert!(matches!(outcome, Err(nexus_serving::Unobserved::Rejected(nexus_serving::Rejection::Unadmitted))));
         assert!(matches!(
-            closed_result(outcome),
-            capsule_nexus_core::ExternalResult::Unavailable(_)
+            outcome.closed(),
+            capsule_nexus_core::ExternalResult::Unobserved(_)
         ));
 
         let (silent, answering) = translator("silent.sock", None);
         let outcome = silent.emit(&configuration, herdr);
         answering.join().expect("silent translator");
-        assert!(matches!(
-            outcome,
-            EmissionResult::External(ExternalOutcome::Uncertain)
-        ));
-        assert!(matches!(
-            closed_result(outcome),
-            capsule_nexus_core::ExternalResult::Uncertain
-        ));
+        assert_eq!(outcome, Err(Unobserved::Unanswered));
+        assert_eq!(outcome.closed(), capsule_nexus_core::ExternalResult::Unobserved(Unobserved::Unanswered));
         std::fs::remove_dir_all(directory).expect("fixture cleanup");
     }
 
@@ -2526,7 +2319,7 @@ mod tests {
             herdr: emission_capsule_nexus::Herdr,
         ) -> EmissionResult {
             use emission_capsule_nexus::{ExternalOutcome, Verb};
-            EmissionResult::External(match herdr.verb {
+            Ok(match herdr.verb {
                 Verb::WorkspaceCreate(_) => ExternalOutcome::Created(self.pane.clone()),
                 Verb::AgentStart(_) => ExternalOutcome::Started(signal_capsule_nexus::State::Busy),
                 Verb::PaneList => {
@@ -2633,7 +2426,7 @@ mod tests {
             herdr: emission_capsule_nexus::Herdr,
         ) -> EmissionResult {
             use emission_capsule_nexus::{ExternalOutcome, Verb, WorkspaceId, WorkspaceListing};
-            EmissionResult::External(match herdr.verb {
+            Ok(match herdr.verb {
                 Verb::WorkspaceCreate(data) => {
                     self.creates.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     *self.creation_id.lock().expect("creation id") = Some(data.creation_id);
@@ -2750,7 +2543,7 @@ mod tests {
             herdr: emission_capsule_nexus::Herdr,
         ) -> EmissionResult {
             use emission_capsule_nexus::{ExternalOutcome, Verb};
-            EmissionResult::External(match herdr.verb {
+            Ok(match herdr.verb {
                 Verb::WorkspaceCreate(_) => ExternalOutcome::Created(self.pane.clone()),
                 Verb::AgentStart(_) => ExternalOutcome::Started(signal_capsule_nexus::State::Busy),
                 Verb::PaneList => {
@@ -2851,7 +2644,7 @@ mod tests {
             .restore()
             .expect("typed delivery")
         {
-            signal::Delivery::Answer(answer) if answer.exchange == signal::FIRST_EXCHANGE => answer.response,
+            signal::Delivery::Answer(answer) => answer,
             other => panic!("a subscription answers on its exchange, got {other:?}"),
         }
     }
@@ -3353,7 +3146,7 @@ mod tests {
     }
 
     #[test]
-    fn a_public_connection_greets_once_then_answers_each_exchange_on_its_identifier() {
+    fn a_public_connection_greets_once_then_answers_and_ends() {
         use nexus_querying::{Patience, Querying, QueryingConnection};
         use capsule_nexus_wire::public_call::{Input, Output};
         use signal::Delivery;
@@ -3372,45 +3165,20 @@ mod tests {
             signal::FrameCapacity::from(4096),
         )
         .expect("greeted");
-        let first = querying.open(public_query(&pane.session.0, &caller)).expect("first open");
-        let second = querying.open(public_query("elsewhere", &caller)).expect("second open");
-        assert_ne!(first, second);
-        // Each one-answer exchange is answered, then ended Completed after
-        // its answer, as every exchange ends.
-        let mut answered = Vec::new();
-        let mut ended = Vec::new();
-        for _ in 0..4 {
-            match querying.delivery().expect("delivery") {
-                Some(Delivery::Answer(answer)) => {
-                    assert!(!ended.contains(&answer.exchange), "an answer after its end");
-                    answered.push((answer.exchange, answer.response));
-                }
-                Some(Delivery::End(ending)) => {
-                    assert_eq!(ending.conclusion, signal::Conclusion::Completed);
-                    assert!(answered.iter().any(|(exchange, _)| *exchange == ending.exchange));
-                    ended.push(ending.exchange);
-                }
-                other => panic!("a one-answer exchange is answered and ended, got {other:?}"),
-            }
+        querying.open(public_query(&pane.session.0, &caller)).expect("open");
+        match querying.delivery().expect("answer") {
+            Some(Delivery::Answer(Output::Answered(output))) => assert!(matches!(
+                output.0,
+                signal_capsule_nexus::Output::Listed(signal_capsule_nexus::Outcome::Listed(ref known)) if known.len() == 1
+            )),
+            other => panic!("expected answer, got {other:?}"),
         }
-        ended.sort();
-        assert_eq!(ended, [first, second]);
-        answered.sort_by_key(|(exchange, _)| *exchange);
-        assert!(matches!(
-            &answered[0],
-            (exchange, Output::Answered(output))
-                if *exchange == first && matches!(&output.0, signal_capsule_nexus::Output::Listed(signal_capsule_nexus::Outcome::Listed(known)) if known.len() == 1)
-        ));
-        assert!(matches!(
-            &answered[1],
-            (exchange, Output::Answered(output))
-                if *exchange == second && matches!(&output.0, signal_capsule_nexus::Output::Listed(signal_capsule_nexus::Outcome::Listed(known)) if known.is_empty())
-        ));
+        assert_eq!(querying.delivery().expect("end"), Some(Delivery::End(signal::Conclusion::Completed)));
     }
 
     #[test]
     fn an_exchange_opened_before_the_greeting_ends_the_connection() {
-        use signal::{Delivery, Dispatch, Ending, ExchangeFault, Opening};
+        use signal::{Delivery, Dispatch, ExchangeFault};
         let (dispatcher, _emitter, _pane) = started_dispatcher(Vec::new());
         let (server, client) = std::os::unix::net::UnixStream::pair().expect("pair");
         let caller = capsule_nexus_wire::frame::peer_caller(&client).expect("caller");
@@ -3423,7 +3191,7 @@ mod tests {
         let capacity = signal::FrameCapacity::from(4096);
         nexus_exchange::ValueWriting::write_value(
             &client,
-            &Dispatch::Open(Opening { exchange: signal::FIRST_EXCHANGE, query: public_query("any", &caller) }),
+            &Dispatch::Query(public_query("any", &caller)),
             Duration::from_millis(500),
             capacity,
         )
@@ -3436,32 +3204,71 @@ mod tests {
         assert_eq!(
             nexus_exchange::ValueRestoring::restored::<Delivery<capsule_nexus_wire::public_call::Output>>(body)
                 .expect("delivery"),
-            Delivery::End(Ending::connection_faulted(ExchangeFault::GreetingExpected))
+            Delivery::End(signal::Conclusion::Faulted(ExchangeFault::GreetingExpected))
         );
         assert!(nexus_exchange::EndingFrameReading::read_frame_or_end(&mut reading, capacity)
             .expect("the end of the connection")
             .is_none());
     }
 
-}
-    #[test]
-    fn core_accepts_only_the_paired_translator_process() {
-        use nexus_serving::{PairedPeer, PeerMatching};
-        use shared_translator::{PeerIdentity, ProcessId, UserId};
-        let (client, _server) = std::os::unix::net::UnixStream::pair().expect("socket pair");
-        let actual = capsule_nexus_wire::frame::peer_caller(&client).expect("peer credentials");
-        let paired = PairedPeer::capture(PeerIdentity {
-            user_id: actual.user_id,
-            process_id: actual.process_id,
-        }).expect("capture current process");
-        assert!(paired.require_peer(&client).is_ok());
-        let forged = PairedPeer::capture(PeerIdentity {
-            user_id: UserId(actual.user_id.0),
-            process_id: ProcessId(actual.process_id.0),
-        }).expect("capture current process");
-        let mismatched = shared_translator::Caller {
-            process_id: ProcessId(actual.process_id.0 + 1),
-            ..actual
+    /// The binary caller sees the ordinary contract's output and then a completed
+    /// exchange, not a disconnected socket or a generic transport refusal.
+    fn one_answer(
+        dispatcher: &Dispatcher,
+        query: signal_capsule_nexus::Input,
+        authority: impl FnOnce(&shared_translator::Caller) -> PublicAuthority,
+    ) -> signal_capsule_nexus::Output {
+        use capsule_nexus_wire::public_call::{Call_Data, Input, Output};
+        use nexus_querying::{Patience, Querying, QueryingConnection};
+        let (server, client) = std::os::unix::net::UnixStream::pair().unwrap();
+        let caller = capsule_nexus_wire::frame::peer_caller(&client).unwrap();
+        test_runtime().spawn(PublicConnection::serve(
+            server, authority(&caller), dispatcher.clone(), test_configuration(),
+        ));
+        let mut connection = QueryingConnection::<Input, Output>::greeted(
+            client, Patience::Progress(Duration::from_secs(1)), signal::FrameCapacity::from(4096),
+        ).unwrap();
+        connection.open(Input::Call(Call_Data {
+            caller, public_input: capsule_nexus_wire::public_payload::Input(query),
+        })).unwrap();
+        let Some(signal::Delivery::Answer(Output::Answered(answer))) = connection.delivery().unwrap() else {
+            panic!("expected one typed answer")
         };
-        assert!(!forged.matches(&mismatched));
+        assert_eq!(connection.delivery().unwrap(), Some(signal::Delivery::End(signal::Conclusion::Completed)));
+        answer.0
     }
+
+    #[test]
+    fn an_unbound_peer_is_answered_without_a_command_or_a_subscription() {
+        use signal_capsule_nexus::{Input, Output, Root, Session, Workspace};
+        let emitter = Arc::new(CountingEmitter(std::sync::atomic::AtomicUsize::new(0)));
+        let dispatcher = Dispatcher::with_emitter(&test_paths(), emitter.clone());
+        let session = Session("unbound".into());
+        for input in [
+            Input::Create(Workspace { session: session.clone(), root: Root("/tmp".into()), variable_vector: vec![] }),
+            Input::Subscribe(session),
+        ] {
+            assert_eq!(one_answer(&dispatcher, input, |caller| dispatcher.configuration.peer(caller)), Output::UnboundPeer);
+        }
+        assert_eq!(emitter.0.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(dispatcher.subscription_source_count(), 0);
+    }
+
+    struct LostEmission(Unobserved);
+
+    impl ExternalEmitter for LostEmission {
+        fn emit(&self, _: &ReadyCoreConfiguration, _: emission_capsule_nexus::Herdr) -> EmissionResult {
+            Err(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn an_unobserved_creation_reports_the_original_phase_on_the_public_socket() {
+        use signal_capsule_nexus::{Input, Output, Root, Session, Workspace};
+        for reason in [Unobserved::Unsubmitted, Unobserved::Rejected(nexus::Rejection::Undecodable), Unobserved::Unanswered] {
+            let dispatcher = Dispatcher::with_emitter(&test_paths(), Arc::new(LostEmission(reason.clone())));
+            let input = Input::Create(Workspace { session: Session("lost".into()), root: Root("/tmp".into()), variable_vector: vec![] });
+            assert_eq!(one_answer(&dispatcher, input, |_| PublicAuthority::Translator), Output::Unobserved(reason));
+        }
+    }
+}

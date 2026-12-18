@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-daemon"
-version = "0.10.0"
+version = "0.11.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 capsule-nexus-core = { path = "../core" }
 emission-capsule-nexus = { path = "../emission" }
-translator-library = { path = "../translator-library" }
+translator-contract.workspace = true
 capsule-nexus-wire = { path = "../wire" }
 signal-capsule-nexus.workspace = true
 meta-signal-capsule-nexus.workspace = true

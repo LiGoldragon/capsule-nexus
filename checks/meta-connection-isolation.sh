@@ -31,7 +31,7 @@ done
 [[ -S $directory/capsule-meta.sock ]]
 [[ -S $directory/capsule-meta-translator.sock ]]
 
-# A client which is not the captured translator is one failed connection, not
+# A client disconnecting before its greeting is one abandoned connection, not
 # a failed privileged listener or pair.
 python3 - "$directory/capsule-meta.sock" <<'PY'
 import socket, sys

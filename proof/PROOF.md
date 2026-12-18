@@ -1,5 +1,10 @@
 # Installed-front Herdr v1 proof
 
+The runs below predate `integration/joint-translator`. They do not certify
+the extracted adapter, the joint branch's dependency pins, or live text-budget
+changes. The script now launches its pair under the same `nexus/<place>`
+runtime that the public and meta clients resolve.
+
 ## Fixed Place first-launch proof — 2026-11-04
 
 Remote Nix built `/nix/store/slq0b02i6wrqlm7xgyidrriv4vkfn9bk-capsule-nexus-v0`.

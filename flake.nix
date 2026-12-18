@@ -117,12 +117,11 @@
               operation-generated = { name = "operation"; declaration = ./ethos/operation.ethos; committed = ./crates/core/src/generated/operation.rs; };
               memory-generated = { name = "memory"; declaration = ./ethos/memory.ethos; committed = ./crates/core/src/generated/memory.rs; };
               emission-generated = { name = "emission"; declaration = ./crates/emission/ethos/emission.ethos; committed = ./crates/emission/src/generated/emission.rs; };
-              argument-generated = { name = "argument"; declaration = ./ethos/argument.ethos; committed = ./crates/translator/src/generated/argument.rs; };
+              argument-generated = { name = "argument"; declaration = ./ethos/argument.ethos; committed = ./crates/emission/src/generated/argument.rs; };
               public-call-generated = { name = "public-call"; declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; normalization = "public-call"; };
               public-payload-generated = { name = "public-payload"; declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; };
               meta-call-generated = { name = "meta-call"; declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; normalization = "meta-call"; };
               meta-payload-generated = { name = "meta-payload"; declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; };
-              calling-generated = { name = "calling"; declaration = ./crates/translator-library/ethos/calling.ethos; committed = ./crates/translator-library/src/generated/calling.rs; };
             };
             checked = lib.mapAttrs (_: contract) contracts;
             script =

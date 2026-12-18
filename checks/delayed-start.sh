@@ -89,7 +89,7 @@ ended=$(date +%s%3N)
 
 "$meta" 'Configure.StartTimeout.40' >/dev/null
 "$public" 'Start.{ { main w:p } { probe Codex Configured [] } label }' \
-  | grep -q Uncertain
+  | grep -Fx 'Started.Uncertain'
 
 # A translator keeps nothing: the herdr an emission calls and the bounds its
 # call runs within are the Nexus's, carried in each emission. A value set on
@@ -100,6 +100,6 @@ chmod +x "$base/herdr-second"
 "$meta" "Configure.HerdrPath.$base/herdr-second" | grep -q Configured
 "$public" "Create.{ second $workspace [] }" | grep -q 'w:second'
 "$meta" 'Configure.OutputLimit.8' | grep -q Configured
-"$public" "Create.{ third $workspace [] }" | grep -q Uncertain
+"$public" "Create.{ third $workspace [] }" | grep -Fx 'Created.Uncertain'
 
 echo DELAYED_START_OK

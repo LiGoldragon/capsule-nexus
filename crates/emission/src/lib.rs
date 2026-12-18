@@ -1,30 +1,29 @@
+//! Capsule's native emission. Only the translator enables its Herdr interpreter.
+
 #[path = "generated/emission.rs"]
 mod generated;
-pub use generated::*;
+pub use generated::{
+    AgentListing, AgentPrompt_Data, AgentStart_Data, Emission, ExternalOutcome, Herdr,
+    HerdrCall, Outcome, PaneListing, PaneObservation, SendKeys_Data, TabId, TerminalId,
+    Timeout, Verb, WorkspaceCreate_Data, WorkspaceId, WorkspaceLabel, WorkspaceListing,
+};
 
-/// An emission whose lane failed is answered by its own variant, apart from
-/// every outcome the translator observed in the world.
-impl nexus_exchange::LaneFailing for Outcome {
-    fn lane_failed(lane_failure: nexus_exchange::LaneFailure) -> Self {
-        Self::LaneFailed(lane_failure)
-    }
-}
+#[cfg(feature = "herdr")]
+extern crate self as emission_capsule_nexus;
+#[cfg(feature = "herdr")]
+#[path = "generated/argument.rs"]
+mod argument;
+#[cfg(feature = "herdr")]
+mod herdr;
 
-/// The root emission ends in the root outcome.
-impl Emitted for Emission {
+/// Ethos generates both roots, not the dispatch between them.
+#[cfg(feature = "herdr")]
+impl translator_contract::Emittable for Emission {
     type Outcome = Outcome;
-}
 
-/// The root emission emits as the emission it holds does, its outcome under
-/// the root outcome's variant of that name. This is written by hand until
-/// the generator emits it with the root.
-impl<Translator> Emittable<Translator> for Emission
-where
-    Herdr: Emittable<Translator>,
-{
-    fn emit(&self, translator: &Translator) -> Outcome {
+    fn emit(&self) -> Outcome {
         match self {
-            Self::Herdr(herdr) => Outcome::ExternalOutcome(herdr.emit(translator)),
+            Self::HerdrCall(call) => Outcome::ExternalOutcome(call.emit()),
         }
     }
 }

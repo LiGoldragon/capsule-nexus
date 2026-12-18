@@ -1,5 +1,30 @@
 # Upgrades
 
+## integration/joint-translator — Capsule translator 0.11.1 (not deployed)
+
+The local proof adapter is removed. Capsule uses the shared
+`translator-contract` and `translator-serving`. The wire and daemon are
+0.11.1, the core is 0.6.1, and the emission crate is 0.7.1. The in-memory
+store format does not change.
+
+The shared translator integration is on hold. Capsule retains its pinned
+Ethos Zero 30.0.1 generator and its existing Operation declaration; moving
+to the new codec train awaits the ruling on that root.
+
+The daemon adds program and bounds to the native `Herdr` at the emission
+socket. Only the translator enables the Herdr interpreter. A failed lane is
+reported as `Unobserved.Unsubmitted`, `Unobserved.Rejected.<reason>`, or
+`Unobserved.Unanswered`. An actual Herdr answer is still an operation
+outcome. Of those lane failures, only the unanswered case can leave a creation pending or a pane's
+attempt uncertain. An unbound ordinary binary peer receives `UnboundPeer`
+without sending a command or opening a subscription.
+
+Clients open one connection per exchange; a subscription keeps its own
+connection until it ends. The translator bootstrap no longer carries a peer
+identity. For binary bootstrap preparation, `capsule-place … Translator`
+takes the admission and text limits immediately after the target;
+`capsule-place … Core` still takes the translator's UID and PID first.
+
 ## poc/translator-fable — the translator keeps nothing: the library, the generated Emission, one function
 
 A proof of concept on its branch, released nowhere. The translator and the

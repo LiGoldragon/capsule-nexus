@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/daemon", "crates/emission", "crates/translator", "crates/translator-library", "crates/wire"]
+members = ["crates/core", "crates/daemon", "crates/emission", "crates/translator", "crates/wire"]
 resolver = "2"
 
 [workspace.package]
@@ -7,17 +7,18 @@ edition = "2021"
 rust-version = "1.89"
 
 [workspace.dependencies]
-signal-capsule-nexus = { git = "https://github.com/LiGoldragon/signal-capsule-nexus", rev = "c0194987e9133126e3c8b2d4530e247ec437ee67", default-features = false }
-meta-signal-capsule-nexus = { git = "https://github.com/LiGoldragon/meta-signal-capsule-nexus", rev = "76b4235650b6b1940478c30fc992d17c6e0e0459", default-features = false }
-signal = { git = "https://github.com/LiGoldragon/signal", rev = "4f5cbb9", default-features = false }
-nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "d020a62", default-features = false }
-nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
-nexus-querying = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
-nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "a4bc0113c10c34ec9d92cde2d650eca9324144db", default-features = false }
+signal-capsule-nexus = { git = "https://github.com/LiGoldragon/signal-capsule-nexus", rev = "7f29ba4454efb803f5a73ad3a05b07fe43dc4f49", default-features = false }
+meta-signal-capsule-nexus = { git = "https://github.com/LiGoldragon/meta-signal-capsule-nexus", rev = "c91c8a8a66110c7906db7eba052bfb804f6c3016", default-features = false }
+signal = { git = "https://github.com/LiGoldragon/signal", rev = "5c1791aa885cdd24a107538a890186c130e1b7a7", default-features = false }
+nexus = { git = "https://github.com/LiGoldragon/nexus", rev = "da6f0181d6ce33772a1fa8b3c472087eb1bb971f", default-features = false }
+nexus-exchange = { git = "https://github.com/LiGoldragon/nexus", rev = "da6f0181d6ce33772a1fa8b3c472087eb1bb971f", default-features = false }
+nexus-querying = { git = "https://github.com/LiGoldragon/nexus", rev = "da6f0181d6ce33772a1fa8b3c472087eb1bb971f", default-features = false }
+nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "da6f0181d6ce33772a1fa8b3c472087eb1bb971f", default-features = false }
 kameo = "0.22"
 tokio = { version = "1.53", default-features = false }
 futures-util = { version = "0.3", default-features = false }
-shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "29601a3", default-features = false, features = ["unix"] }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "29601a3", default-features = false }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "2739d586e1455a001661fc85a8a61b6219aa99df", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "2739d586e1455a001661fc85a8a61b6219aa99df", default-features = false }
+shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "058074f61cae8bcb9c7e54fe6949093b8e1ff5d6", default-features = false, features = ["unix"] }
+translator = { git = "https://github.com/LiGoldragon/translator", rev = "058074f61cae8bcb9c7e54fe6949093b8e1ff5d6", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "5404f52", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "5404f52", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", branch = "ffar-adapter-fable", default-features = false }

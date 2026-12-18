@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "0.11.0"
+version = "0.11.1"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -23,7 +23,7 @@ rkyv = { version = "0.8", default-features = false, features = ["std", "bytechec
 signal = { workspace = true }
 signal-capsule-nexus = { workspace = true }
 meta-signal-capsule-nexus = { workspace = true }
-translator-library = { path = "../translator-library" }
+translator-contract.workspace = true
 shared-translator.workspace = true
 nexus-exchange.workspace = true
 # The shared feature set requires these dependency edges in the Cargo graph.

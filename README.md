@@ -1,20 +1,16 @@
 # capsule-nexus
 
-Branch `rename/capsule-cdc93e` holds the approved Capsule Nexus naming migration; flow `cdc93e` owns it. Deployment remains unchanged.
+Branch `integration/joint-translator`, owned by { Code TranslatorAstra }, integrates
+the shared translator with the Capsule Nexus. It is not deployed. The public,
+meta and Emission contracts are written in Ethos. The pure core handles pane
+state; only the translator enables Herdr's command line, JSON and process execution.
 
-Version 0 proof of the Nexus that owns herdr panes. The public, meta, and
-Emission contracts are authored in Ethos and generated without hand-written
-wire types. The pure core owns pane Memory and outcome transitions; the
-translator owns Datom, JSON, and process execution.
-
-Branch `poc/translator-fable` holds a proof of concept of the version 1
-translator on the Capsule Nexus; flow `58014b`, { Code TranslatorFable },
-owns it, and nothing of it is on main. On it a translator is three things:
-the translator library (`crates/translator-library`, the same for every
-Nexus), the code generated from the Capsule's Emission, and one function for
-its one emission, the herdr call. The translator keeps nothing: the Nexus
-keeps the herdr path, the call timeout and the output limit, and each
-emission carries them.
+The translator repository serves both text lanes and the emission lane.
+Capsule names its two calls and native Emission and implements
+`Emittable for HerdrCall`. When an operation emits, the Nexus binds the
+configured program and bounds once. The translator builds a typed
+`ProcessCall` and decodes Herdr's answer. A lost emission yields
+`Unobserved`, distinct from any answer Herdr made.
 
 The current `InMemory` backend is explicitly nondurable and provides no
 restart recovery. A Subscribe is answered by a stream: `Opened` with the
@@ -29,5 +25,5 @@ disconnected reader subscribes again and is given the state.
 Build the full check through Nix:
 
 ```sh
-nix build .#checks.x86_64-linux.test --option max-jobs 0 -L
+nix build --no-link .#checks.x86_64-linux.default
 ```
