@@ -1,4 +1,4 @@
-# Capsule Nexus 1.2.4
+# Capsule Nexus 1.2.5
 
 ## One Nexus, one translator
 
@@ -20,7 +20,7 @@ carry is the message contract's, `message::signal::Message.[ Order.Letter
 Question.Letter Verbatim.Letter Paraphrased.Letter Notice.Letter
 Result.Letter ]` with `Letter.{ Sender RequestId String }`, and the
 `ThreadName` is the Loom's library's, `loom::ThreadName.{ Domain Aspect }`:
-both the crates of message-nexus 0.1.0 (`2192306`), where the Loom's library
+both the crates of message-nexus 0.1.0 (`78a777c`), where the Loom's library
 is held until the Loom has a repository. The `Launch` comes from
 harness-nexus-library 1.0.2, the real harness library.
 

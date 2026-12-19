@@ -1,5 +1,23 @@
 # Upgrades
 
+## 1.2.5 — message-nexus `78a777c`
+
+**A revision: nothing on the wire or in the file changes, and a 1.2.4 peer
+still greets.** The public socket greets with `3201765465725208255` and the
+meta socket with `-5205579676146819623`, both exactly as in 1.2.4 (checked by
+printing `capsule::signal::DIGEST` and `capsule::meta::DIGEST` of this build).
+The configuration file is read as it is.
+
+- **message-nexus `78a777cc4d7981faf47106f9f1096bc22d6ca41f`**, in place of
+  `2192306`. The `message` and `loom` crates have the same text at both
+  revisions, so the greetings did not move.
+- The `Cargo.toml` comment on the harness library now names library 1.0.2,
+  the revision actually pinned (it still said 1.0.1).
+- **Pins.** message-nexus `78a777c`; harness-nexus-library 1.0.2
+  (`1baa0d9`), signal `f8483cd`, nexus `7708f8f`, datom-codec `f95ddde`,
+  protos `e1d7e96`, translator `ec49803` (shared) and `1c5c8f1` (client,
+  serving, contract), as before.
+
 ## 1.2.4 — the real message contract and the Loom's library, from message-nexus
 
 **Move all peers together; a 1.2.3 peer does not greet.** The configuration

@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus 1.2.4 — the Nexus that holds the Matrix and its translator that holds herdr";
+  description = "Capsule Nexus 1.2.5 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";

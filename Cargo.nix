@@ -237,7 +237,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -322,7 +322,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2021";
         crateBin = [
           {
@@ -380,7 +380,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2021";
         crateBin = [
           {
@@ -461,7 +461,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.2.4";
+        version = "1.2.5";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -1085,8 +1085,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/message-nexus";
-          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
-          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+          rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f";
+          sha256 = "0nyzf95ah1vbbsh925bzk18qj3yypxk1i0bkcvv2srpmzwmya7wk";
         };
         dependencies = [
           {
@@ -1160,8 +1160,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/message-nexus";
-          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
-          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+          rev = "78a777cc4d7981faf47106f9f1096bc22d6ca41f";
+          sha256 = "0nyzf95ah1vbbsh925bzk18qj3yypxk1i0bkcvv2srpmzwmya7wk";
         };
         dependencies = [
           {
