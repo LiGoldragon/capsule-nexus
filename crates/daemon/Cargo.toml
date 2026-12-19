@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-daemon"
-version = "1.1.1"
+version = "1.1.2"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -17,12 +17,6 @@ nexus-serving.workspace = true
 shared-translator.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
 nix = { version = "0.30", features = ["fs", "poll", "user"] }
-
-[dev-dependencies]
-nexus-exchange.workspace = true
-nexus-querying.workspace = true
-message = { path = "../message" }
-loom = { path = "../loom" }
 
 [lints.rust]
 unsafe_code = "forbid"

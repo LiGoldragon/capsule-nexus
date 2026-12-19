@@ -1,5 +1,25 @@
 # Upgrades
 
+## 1.1.2 — the tests live in capsule-nexus-tests
+
+**Nothing changes on the wire or in a running Nexus; every member is 1.1.2.**
+Audit 8: a repository's tests live in a test repository of their own, apart
+from the code they test, each scenario in its own sandbox.
+
+- **The tests are gone from here.** The contract's `herdr` tests, the
+  translator's `configuration` and `translating` tests, the daemon's
+  `bootstrap_order` test, the unit tests of the contract, the wire and the
+  daemon, the shell checks `paired-relaunch` and `place-preparation`, and the
+  live proof `proof/live-capsule.sh` are in
+  [capsule-nexus-tests](https://github.com/LiGoldragon/capsule-nexus-tests),
+  which runs them through the crates' public surface against 192feab, the
+  last commit whose behaviour changed. The dev-dependencies and the test
+  targets that served them are removed, and `nexus-querying`, which only they
+  used, with them.
+- **What stays.** `checks/generated-contract.sh` and the generation
+  comparisons (they prove the generated files, not behaviour), fmt, the docs,
+  and each member's clippy build under every feature it has.
+
 ## 1.1.1 — the signal comes in nothing wrapped
 
 **Move all peers together; a 1.1.0 peer does not greet.** The Matrix format

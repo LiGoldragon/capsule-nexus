@@ -1,6 +1,6 @@
 # capsule-nexus
 
-The Capsule Nexus 1.1.1: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.1.2: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
 from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.4.0;
 nothing of 0.12 is kept but the shared serving.
@@ -57,6 +57,7 @@ changes nothing.
 ## Proof
 
 `nix build .#checks.x86_64-linux.default --option max-jobs 0 -L` runs the
-members' tests, the generation comparisons, fmt, clippy and the docs.
-`proof/live-capsule.sh <package-dir> <herdr-path> <directory>` is the live
-proof, on a herdr of its own; it starts a real agent and prompts it once.
+generation comparisons, fmt, clippy and the docs. The tests are not here:
+they live in [capsule-nexus-tests](https://github.com/LiGoldragon/capsule-nexus-tests),
+which tests this Nexus at the commit it pins, and holds the live proof
+(`proof/live-capsule.sh`), run by hand on a herdr of its own.

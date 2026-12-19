@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -342,7 +342,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         crateBin = [
           {
@@ -402,31 +402,11 @@ rec {
             features = [ "unix" ];
           }
         ];
-        devDependencies = [
-          {
-            name = "loom";
-            packageId = "loom";
-          }
-          {
-            name = "message";
-            packageId = "message";
-          }
-          {
-            name = "nexus-exchange";
-            packageId = "nexus-exchange";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "nexus-querying";
-            packageId = "nexus-querying";
-            usesDefaultFeatures = false;
-          }
-        ];
 
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         crateBin = [
           {
@@ -499,36 +479,6 @@ rec {
             usesDefaultFeatures = false;
           }
         ];
-        devDependencies = [
-          {
-            name = "datom-codec";
-            packageId = "datom-codec";
-          }
-          {
-            name = "harness-nexus-library";
-            packageId = "harness-nexus-library";
-            rename = "harness";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "loom";
-            packageId = "loom";
-          }
-          {
-            name = "message";
-            packageId = "message";
-          }
-          {
-            name = "protos";
-            packageId = "protos";
-          }
-          {
-            name = "rkyv";
-            packageId = "rkyv";
-            usesDefaultFeatures = false;
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-        ];
         features = {
           "datom" = [ "capsule-nexus-wire/datom" ];
           "text" = [ "datom" "capsule-contract/herdr" "shared-translator/text" "translator-client/datom" "translator-serving/text" ];
@@ -537,7 +487,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -1156,7 +1106,7 @@ rec {
       };
       "loom" = rec {
         crateName = "loom";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
         dependencies = [
@@ -1226,7 +1176,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.1.1";
+        version = "1.1.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [
