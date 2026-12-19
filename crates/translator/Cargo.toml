@@ -1,12 +1,12 @@
 [package]
 name = "capsule-nexus-translator"
-version = "0.12.8"
+version = "1.0.1"
 edition = "2021"
 publish = false
 
 [dependencies]
 capsule-nexus-wire = { path = "../wire" }
-emission-capsule-nexus = { path = "../emission" }
+capsule-contract = { path = "../contract" }
 nexus-exchange.workspace = true
 shared-translator.workspace = true
 translator-client.workspace = true
@@ -17,13 +17,12 @@ signal.workspace = true
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 protos.workspace = true
 datom-codec.workspace = true
-signal-capsule-nexus.workspace = true
-meta-signal-capsule-nexus.workspace = true
-core-meta-capsule-nexus = { path = "../core-meta" }
+message = { path = "../message" }
+harness = { path = "../harness" }
 
 [features]
 default = []
-text = ["datom", "emission-capsule-nexus/herdr", "shared-translator/text", "translator-client/datom", "translator-serving/text", "meta-signal-capsule-nexus/datom"]
+text = ["datom", "capsule-contract/herdr", "shared-translator/text", "translator-client/datom", "translator-serving/text"]
 datom = ["capsule-nexus-wire/datom"]
 
 [[bin]]
@@ -47,4 +46,9 @@ required-features = ["text"]
 [[bin]]
 name = "capsule-pair"
 path = "src/bin/capsule-pair.rs"
+required-features = ["text"]
+
+[[bin]]
+name = "capsule-configuration"
+path = "src/bin/capsule-configuration.rs"
 required-features = ["text"]

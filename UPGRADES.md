@@ -1,5 +1,88 @@
 # Upgrades
 
+## 1.0.1 — the Matrix keeps only the Configuration; a refused Start closes its pane
+
+From Notion capsule-nexus 1.2.0.
+
+**Move all peers together; a 1.0.0 peer does not greet.** The contract
+changes (Ethos Zero 41, `ab7a180`, as before) and every member is 1.0.1.
+
+- **The Matrix keeps only the Configuration.** `Panes` is gone from the
+  Nexus. `List` answers what the translator's `Listing` holds, as it is;
+  `Close` touches no Matrix. Herdr is the master of the panes.
+- **A refused Start closes its pane.** When `PaneReport` or `AgentStart` is
+  refused, the Nexus emits `PaneClose` of the pane `WorkspaceCreate` made,
+  whatever that close's outcome, then answers `Unstarted.<the refusal's
+  status>`; when an emission after the workspace was made is `Unobserved` it
+  closes the pane first, then answers `Unobserved`. Nothing is pressed to get
+  past a dialog any more.
+- **The model is in the agent's name.** herdr knows the agent by
+  `<kind>-<model>-<pane id>` (`claude-haiku-w1-p1`: the model as its
+  lowercase word, the pane id lowercased with each character outside
+  `[a-z0-9_-]` made `-`, cut to 32). At `List` the translator reads the model
+  back: `Known`'s model is `Some` for a name of that shape with a known model
+  word, `None` for a harness started outside the Capsule.
+- **Launch.** `Start` takes a last field, `Option<Launch>`
+  (`Begin.<id>` or `Resume.<id>`, from the stand-in `crates/harness`), and
+  `AgentStart` carries the `Model` and the `Launch`. After `--model <id>`,
+  Claude gets `--session-id <id>` or `--resume <id>`; Codex gets `resume <id>`
+  as its last words, and `Begin` writes nothing (Codex takes no id to begin).
+  Write `None` for no launch: `Start.{ main «{ Design Capsule }» Claude Fable
+  /home/li/primary None }`.
+- **Greetings.** The public socket greets with `-51456225404318977` and the
+  meta socket with `2503255465091722664`. The 1.0.0 greetings
+  (`3670452718644902924`, `3604744331957054185`) and the 0.12.8 ones are
+  refused with the new digest.
+- **The live proof** configures the Latest of the model it starts, and no
+  longer takes dialog keys.
+
+## 1.0.0 — a new contract, from Notion capsule-nexus 1.0.0
+
+**Move all peers together; nothing of 0.12 greets.** The Capsule Nexus is
+drawn again whole from Notion capsule-nexus 1.0.0 and the translator Notion
+0.2.0, and shares no contract with 0.12.8. Its contracts are authored in this
+repository (`crates/contract/ethos/`: `signal`, `meta`, `matrix`,
+`emission`) and generated with Ethos Zero 41 (`ab7a180`), with `Message` from
+the stand-in `crates/message`. Every member is 1.0.0.
+
+- **Public signal.** `Start.{ Session Label Harness Model Directory }`,
+  `Prompt.{ Pane Message }`, `Press.{ Pane ⟦Key⟧ }`, `Close.Pane`,
+  `List.Session`; each answered once, or `Unobserved`. `Message` is
+  `Notice.String` or `Question.String`.
+- **Meta signal.** `Configure.Herdr.String` and
+  `Configure.Latest.{ Model ModelId }`: the herdr path, and the model id a
+  `Model` variant starts with. One `Latest` for each model; a new one
+  replaces the old. A value set on meta is written to the configuration file.
+- **Greetings.** The public socket greets with `3670452718644902924` and the
+  meta socket with `3604744331957054185`. The 0.12.8 greetings
+  (`3954104776897008619`, `-4411439462134814759`) are refused with the new
+  digest. The pins are Signal 16.0.0 (`f8483cd`), Nexus `7708f8f`, the
+  translator root `ec49803` and translator-contract, serving and client
+  `2d7f0e5`, as in 0.12.8.
+- **The translator holds every word.** The Nexus makes no string and holds
+  no serde, JSON or process; the contract's `herdr` feature, which only the
+  translator turns on, holds each emission's herdr call and the reading of
+  its reply. A call has no time limit: no setting gives one.
+- **Starts from a file.** The Nexus does not start without
+  `capsule-configuration.signal` in its place's state directory, an archive
+  of `capsule::matrix::Configuration`; write it with the new
+  `capsule-configuration <file> '<Configuration datom>'`. It reads nothing
+  from the environment.
+- **Panes are herdr's.** A `List` makes the session's entries what herdr
+  lists, each keeping the model the Nexus knew for its pane; a pane herdr no
+  longer lists leaves.
+
+**Removed:** `crates/core`, `crates/core-meta`, `crates/emission` and the
+dependencies on signal-capsule-nexus and meta-signal-capsule-nexus, with
+every setting but the herdr path (call and start timeouts, output limit,
+polling, frame capacity, transport timeout, subscriber capacity, text
+budget, peers); ownership and owners; the pending-creation and the
+reconciliation records and the managed workspace label; `Create`,
+`Subscribe`, the meta pane inputs and the streams; the checks of that
+behaviour (`delayed-start`, `meta-connection-isolation`) and
+`proof/live-herdr.sh`, replaced by `proof/live-capsule.sh`. There is no
+Matrix migration: the Matrix was never kept.
+
 ## 0.12.8 — generated public and meta greetings
 
 **Move all binary peers together.** Both sockets now greet with the digest

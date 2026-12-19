@@ -25,6 +25,8 @@ start_pair() {
   directory=$XDG_RUNTIME_DIR/nexus/one
   state=$HOME/.local/state/nexus/one
   mkdir -p "$directory" "$state"
+  "$package/bin/capsule-configuration" "$state/capsule-configuration.signal" \
+    '{ /bin/true [ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ] }'
   place="{ one $directory $state }"
   "$package/bin/capsule-pair" "$place" >"$base/$generation.log" 2>&1 &
   pair_pid=$!
@@ -37,7 +39,7 @@ start_pair() {
   done
   [[ ${#child_pids[@]} -eq 2 ]]
   [[ -S $directory/capsule-meta-translator.sock ]]
-  "$package/bin/capsule-meta" 'Configure.Polling.100' \
+  "$package/bin/capsule-meta" 'Configure.Latest.{ Haiku claude-haiku-5-5 }' \
     | grep -q Configured
 }
 

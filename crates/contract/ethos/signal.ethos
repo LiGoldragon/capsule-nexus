@@ -1,0 +1,32 @@
+Signal
+[ :nexus:[ Unobserved ]
+  :message:signal:[ Message ]
+  :harness:[ Launch ] ]
+[ Start.{ Session Label Harness Model Directory Option<Launch> }
+  Prompt.{ Pane Message }
+  Press.{ Pane ⟦Key⟧ }
+  Close.Pane
+  List.Session ]
+[ Started.Pane
+  Prompted
+  Pressed
+  Closed
+  Listed.⟦Known⟧
+  Unstarted.Integer
+  Unprompted.Integer
+  Unpressed.Integer
+  Unclosed.Integer
+  Unlisted.Integer
+  Unobserved ]
+[ Herdr.String
+  Session.String
+  PaneId.String
+  Pane.{ Session PaneId }
+  Label.String
+  Directory.String
+  Harness.[ Claude Codex ]
+  Model.[ Fable Opus Sonnet Haiku Astra Sol Luna Terra ]
+  ModelId.String
+  Latest.{ Model ModelId }
+  Key.[ Escape Enter Tab Up Down ControlC ]
+  Known.{ Pane Harness Option<Label> Option<Model> } ]

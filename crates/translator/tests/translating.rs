@@ -159,90 +159,174 @@ impl Drop for Fixture {
 
 #[test]
 fn ordinary_text_is_read_into_an_input_and_its_output_written_back_as_text() {
+    use capsule::signal::{Input, Output, Session};
     let fixture = Fixture::new();
     let nexus = fixture.nexus("capsule.sock", |call: public_call::Input| {
         let public_call::Input::Call(call) = call;
         assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
-        assert_eq!(
-            call.public_input.0,
-            signal_capsule_nexus::Input::List(signal_capsule_nexus::Session("main".into()))
-        );
-        public_call::Output::Answered(public_payload::Output(
-            signal_capsule_nexus::Output::Listed(signal_capsule_nexus::Outcome::Listed(vec![])),
-        ))
+        assert_eq!(call.public_input.0, Input::List(Session("main".into())));
+        public_call::Output::Answered(public_payload::Output(Output::Listed(vec![])))
     });
     assert_eq!(
         fixture.request(Endpoint::Public, TextLane::PublicText, "List.main"),
-        ["Listed.Listed.[]"]
+        ["Listed.[]"]
     );
     nexus.join().expect("Nexus thread");
 }
 
-/// The herdr path was the translator's own setting; a translator keeps
-/// nothing, so it is carried to the Nexus as every meta input is, and the
-/// Nexus's answer is written back as it stands.
+/// A Prompt carries its message as the contract that declares it writes it,
+/// and the Nexus's answer is written back as it stands.
 #[test]
-fn every_meta_input_is_carried_whole_to_the_nexus() {
-    use core_meta_capsule_nexus::{Configured_Data, Input, Output};
-    use meta_signal_capsule_nexus::{Keeper, PathValue, Readiness, Set};
-    let fixture = Fixture::new();
-    let configured = Output::Configured(Configured_Data {
-        set: Set::HerdrPath(PathValue("/usr/bin/herdr".into())),
-        keeper: Keeper::Nexus,
-        readiness: Readiness::Ready,
-    });
-    let answered = configured.clone();
-    let nexus = fixture.nexus("capsule-meta.sock", move |call: meta_call::Input| {
-        let meta_call::Input::Call(call) = call;
-        assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
-        assert_eq!(
-            call.meta_input.0,
-            Input::Configure(Set::HerdrPath(PathValue("/usr/bin/herdr".into())))
-        );
-        meta_call::Output::Answered(meta_payload::Output(answered))
-    });
-    assert_eq!(
-        fixture.request(
-            Endpoint::Meta,
-            TextLane::MetaText,
-            "Configure.HerdrPath./usr/bin/herdr"
-        ),
-        [shared_translator::encode(&configured)]
-    );
-    nexus.join().expect("Nexus thread");
-}
-
-/// A pane input on the meta lane is carried as Configure is: read into the
-/// meta contract's input, enveloped whole for the Nexus, and its outcome
-/// written back as text.
-#[test]
-fn a_meta_pane_input_is_carried_whole_to_the_nexus_and_its_outcome_written_back() {
-    use core_meta_capsule_nexus::{Input, Output, Prompt_Data};
-    use signal_capsule_nexus::{Outcome, Pane, PaneId, Session, Text};
+fn a_prompt_is_carried_whole_to_the_nexus_and_its_answer_written_back() {
+    use capsule::signal::{Input, Output, Pane, PaneId, Prompt_Data, Session};
+    use message::signal::Message;
     let fixture = Fixture::new();
     let pane = Pane {
         session: Session("main".into()),
-        pane_id: PaneId("pane".into()),
+        pane_id: PaneId("3".into()),
     };
     let prompt = Input::Prompt(Prompt_Data {
-        pane: pane.clone(),
-        text: Text("hello".into()),
+        pane,
+        message: Message::Notice("The fix is landed.".into()),
     });
-    let prompted = Output::Prompted(Outcome::Unknown(pane));
-    let (carried, answered) = (prompt.clone(), prompted.clone());
-    let nexus = fixture.nexus("capsule-meta.sock", move |call: meta_call::Input| {
-        let meta_call::Input::Call(call) = call;
-        assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
-        assert_eq!(call.meta_input.0, carried);
-        meta_call::Output::Answered(meta_payload::Output(answered))
+    let carried = prompt.clone();
+    let nexus = fixture.nexus("capsule.sock", move |call: public_call::Input| {
+        let public_call::Input::Call(call) = call;
+        assert_eq!(call.public_input.0, carried);
+        public_call::Output::Answered(public_payload::Output(Output::Unprompted(3)))
     });
     assert_eq!(
         fixture.request(
-            Endpoint::Meta,
-            TextLane::MetaText,
-            &shared_translator::encode(&prompt)
+            Endpoint::Public,
+            TextLane::PublicText,
+            "Prompt.{ { main 3 } Notice.«The fix is landed.» }"
         ),
-        [shared_translator::encode(&prompted)]
+        ["Unprompted.3"]
     );
     nexus.join().expect("Nexus thread");
+}
+
+/// A Start is read with its Harness and Model as variants, and the Nexus's
+/// answer is the pane it started.
+#[test]
+fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
+    use capsule::signal::{
+        Directory, Harness, Input, Label, Model, Output, Pane, PaneId, Session, Start_Data,
+    };
+    let fixture = Fixture::new();
+    let nexus = fixture.nexus("capsule.sock", |call: public_call::Input| {
+        let public_call::Input::Call(call) = call;
+        assert_eq!(
+            call.public_input.0,
+            Input::Start(Start_Data {
+                session: Session("main".into()),
+                label: Label("{ Design Capsule }".into()),
+                harness: Harness::Claude,
+                model: Model::Fable,
+                directory: Directory("/home/li/primary".into()),
+                launch_option: None,
+            })
+        );
+        public_call::Output::Answered(public_payload::Output(Output::Started(Pane {
+            session: Session("main".into()),
+            pane_id: PaneId("3".into()),
+        })))
+    });
+    assert_eq!(
+        fixture.request(
+            Endpoint::Public,
+            TextLane::PublicText,
+            "Start.{ main «{ Design Capsule }» Claude Fable /home/li/primary None }"
+        ),
+        ["Started.{ main 3 }"]
+    );
+    nexus.join().expect("Nexus thread");
+}
+
+/// The herdr path is a value of the Nexus's, so a translator keeps nothing:
+/// it is carried to the Nexus as every meta input is, and the Nexus's answer
+/// is written back as it stands.
+#[test]
+fn every_meta_input_is_carried_whole_to_the_nexus() {
+    use capsule::meta::{Input, Output, Set};
+    use capsule::signal::{Herdr, Latest, Model, ModelId};
+    for (text, set) in [
+        (
+            "Configure.Herdr./usr/bin/herdr",
+            Set::Herdr(Herdr("/usr/bin/herdr".into())),
+        ),
+        (
+            "Configure.Latest.{ Astra gpt-6.4-astra }",
+            Set::Latest(Latest {
+                model: Model::Astra,
+                model_id: ModelId("gpt-6.4-astra".into()),
+            }),
+        ),
+    ] {
+        let fixture = Fixture::new();
+        let configured = Output::Configured(set.clone());
+        let nexus = fixture.nexus("capsule-meta.sock", move |call: meta_call::Input| {
+            let meta_call::Input::Call(call) = call;
+            assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
+            assert_eq!(call.meta_input.0, Input::Configure(set));
+            meta_call::Output::Answered(meta_payload::Output(Output::Configured(
+                match call.meta_input.0 {
+                    Input::Configure(set) => set,
+                },
+            )))
+        });
+        assert_eq!(
+            fixture.request(Endpoint::Meta, TextLane::MetaText, text),
+            [shared_translator::encode(&configured)]
+        );
+        nexus.join().expect("Nexus thread");
+    }
+}
+
+/// A Start's Launch is its last field: `None`, or `Some` of a Begin or a
+/// Resume with a session id.
+#[test]
+fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
+    use capsule::signal::{
+        Directory, Harness, Input, Label, Model, Output, Pane, PaneId, Session, Start_Data,
+    };
+    use harness::{Launch, SessionId};
+    for (text, launch) in [
+        ("Some.Begin.abc-1", Launch::Begin(SessionId("abc-1".into()))),
+        (
+            "Some.Resume.abc-1",
+            Launch::Resume(SessionId("abc-1".into())),
+        ),
+    ] {
+        let fixture = Fixture::new();
+        let expected = launch.clone();
+        let nexus = fixture.nexus("capsule.sock", move |call: public_call::Input| {
+            let public_call::Input::Call(call) = call;
+            assert_eq!(
+                call.public_input.0,
+                Input::Start(Start_Data {
+                    session: Session("main".into()),
+                    label: Label("{ Design Capsule }".into()),
+                    harness: Harness::Codex,
+                    model: Model::Sol,
+                    directory: Directory("/work".into()),
+                    launch_option: Some(expected),
+                })
+            );
+            public_call::Output::Answered(public_payload::Output(Output::Started(Pane {
+                session: Session("main".into()),
+                pane_id: PaneId("3".into()),
+            })))
+        });
+        assert_eq!(
+            fixture.request(
+                Endpoint::Public,
+                TextLane::PublicText,
+                &format!("Start.{{ main «{{ Design Capsule }}» Codex Sol /work {text} }}")
+            ),
+            ["Started.{ main 3 }"],
+            "{launch:?}"
+        );
+        nexus.join().expect("Nexus thread");
+    }
 }

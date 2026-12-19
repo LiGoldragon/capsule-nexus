@@ -13,16 +13,16 @@ extern crate alloc;
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Input(pub core_meta_capsule_nexus::Input);
+pub struct Input(pub capsule::meta::Input);
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Output(pub core_meta_capsule_nexus::Output);
+pub struct Output(pub capsule::meta::Output);
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(2219376303119334442i64),
-    &[::core_meta_capsule_nexus::DIGEST],
+    ::signal::ContractDigest(-4548274327712766028i64),
+    &[::capsule::meta::DIGEST],
 );

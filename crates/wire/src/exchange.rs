@@ -12,7 +12,7 @@ use translator_contract::{Answered, Enveloping, NexusFailure};
 
 impl Enveloping for public_call::Input {
     type Caller = Caller;
-    type Input = signal_capsule_nexus::Input;
+    type Input = capsule::signal::Input;
     type Response = public_call::Output;
 
     fn enveloped(caller: Caller, input: Self::Input) -> Self {
@@ -24,7 +24,7 @@ impl Enveloping for public_call::Input {
 }
 
 impl Answered for public_call::Output {
-    type Output = signal_capsule_nexus::Output;
+    type Output = capsule::signal::Output;
 
     fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
         match response {
@@ -34,69 +34,25 @@ impl Answered for public_call::Output {
     }
 }
 
-/// Every meta input is carried as its twin of the daemon's core-meta
-/// contract, whole.
 impl Enveloping for meta_call::Input {
     type Caller = Caller;
-    type Input = meta_signal_capsule_nexus::Input;
+    type Input = capsule::meta::Input;
     type Response = meta_call::Output;
 
     fn enveloped(caller: Caller, input: Self::Input) -> Self {
-        use core_meta_capsule_nexus as core_meta;
-        use meta_signal_capsule_nexus::Input;
-        let meta_input = match input {
-            Input::Configure(setting) => core_meta::Input::Configure(setting),
-            Input::Create(workspace) => core_meta::Input::Create(workspace),
-            Input::Start(start) => core_meta::Input::Start(core_meta::Start_Data {
-                pane: start.pane,
-                command: start.command,
-                label: start.label,
-            }),
-            Input::Prompt(prompt) => core_meta::Input::Prompt(core_meta::Prompt_Data {
-                pane: prompt.pane,
-                text: prompt.text,
-            }),
-            Input::Press(press) => core_meta::Input::Press(core_meta::Press_Data {
-                pane: press.pane,
-                keys: press.keys,
-            }),
-            Input::Close(pane) => core_meta::Input::Close(pane),
-            Input::List(session) => core_meta::Input::List(session),
-            Input::Subscribe(session) => core_meta::Input::Subscribe(session),
-        };
         meta_call::Input::Call(meta_call::Call_Data {
             caller,
-            meta_input: meta_payload::Input(meta_input),
+            meta_input: meta_payload::Input(input),
         })
     }
 }
 
 impl Answered for meta_call::Output {
-    type Output = meta_signal_capsule_nexus::Output;
+    type Output = capsule::meta::Output;
 
     fn answered(response: Self) -> Result<Self::Output, NexusFailure> {
-        use core_meta_capsule_nexus as core_meta;
-        use meta_signal_capsule_nexus::Output;
         match response {
-            meta_call::Output::Answered(output) => Ok(match output.0 {
-                core_meta::Output::Configured(configured) => {
-                    Output::Configured(meta_signal_capsule_nexus::Configured_Data {
-                        set: configured.set,
-                        keeper: configured.keeper,
-                        readiness: configured.readiness,
-                    })
-                }
-                core_meta::Output::Created(outcome) => Output::Created(outcome),
-                core_meta::Output::Started(outcome) => Output::Started(outcome),
-                core_meta::Output::Prompted(outcome) => Output::Prompted(outcome),
-                core_meta::Output::Pressed(outcome) => Output::Pressed(outcome),
-                core_meta::Output::Closed(outcome) => Output::Closed(outcome),
-                core_meta::Output::Listed(outcome) => Output::Listed(outcome),
-                core_meta::Output::Subscribed(frame) => Output::Subscribed(frame),
-                core_meta::Output::ConfigureRefused(refusal) => Output::ConfigureRefused(refusal),
-                core_meta::Output::SubscribeRefused(outcome) => Output::SubscribeRefused(outcome),
-                core_meta::Output::Unobserved(unobserved) => Output::Unobserved(unobserved),
-            }),
+            meta_call::Output::Answered(output) => Ok(output.0),
             meta_call::Output::Failed(message) => Err(NexusFailure(message)),
         }
     }
@@ -110,16 +66,16 @@ mod tests {
 
     /// Pin the canonical declarations separately from their dependencies.
     /// Each call must carry both the caller namespace and its own payload
-    /// Library; simply hashing the call, or omitting the local edge, fails.
+    /// Library, and each payload the contract it carries.
     #[test]
     fn each_greeting_covers_its_payload_and_shared_caller() {
         let public_payload = Handshake::composed(
-            ContractDigest(4_106_101_233_167_937_532),
-            &[signal_capsule_nexus::DIGEST],
+            ContractDigest(7_328_106_519_005_269_830),
+            &[capsule::signal::DIGEST],
         );
         let meta_payload = Handshake::composed(
-            ContractDigest(2_219_376_303_119_334_442),
-            &[core_meta_capsule_nexus::DIGEST],
+            ContractDigest(-4_548_274_327_712_766_028),
+            &[capsule::meta::DIGEST],
         );
         assert_eq!(
             public_call::Input::greeting().contract_digest,
@@ -137,14 +93,35 @@ mod tests {
         );
     }
 
-    /// These two values identify the 0.12.8 wire to outside clients.
+    /// The public contract covers the stand-in message and harness
+    /// contracts and the Nexus's, and the meta contract covers the public one, so a change
+    /// in any of them changes the greeting.
+    #[test]
+    fn the_contracts_cover_what_they_import() {
+        assert_eq!(
+            capsule::signal::DIGEST,
+            Handshake::composed(
+                ContractDigest(5_067_382_532_377_267_407),
+                &[nexus::DIGEST, message::signal::DIGEST, harness::DIGEST],
+            ),
+        );
+        assert_eq!(
+            capsule::meta::DIGEST,
+            Handshake::composed(
+                ContractDigest(-5_070_290_454_410_506_831),
+                &[capsule::signal::DIGEST],
+            ),
+        );
+    }
+
+    /// These two values identify the 1.0.1 wire to outside clients.
     #[test]
     fn both_sockets_greet_the_release_peer() {
         let public = Handshake {
-            contract_digest: ContractDigest(3_954_104_776_897_008_619),
+            contract_digest: ContractDigest(-51_456_225_404_318_977),
         };
         let meta = Handshake {
-            contract_digest: ContractDigest(-4_411_439_462_134_814_759),
+            contract_digest: ContractDigest(2_503_255_465_091_722_664),
         };
         assert_eq!(
             public_call::Input::receipt(&public),
@@ -156,24 +133,29 @@ mod tests {
         );
     }
 
-    /// A peer on 0.12.7 greeted with the hash of the call source followed
-    /// by its payload source. The new receiver returns its own digest to that old peer.
+    /// Peers on 0.12.8 and on 1.0.0 greeted with their own digests. The new
+    /// receiver returns its own digest to each of them.
     #[test]
-    fn both_sockets_refuse_the_predecessor_with_the_current_digest() {
-        let old_public = Handshake {
-            contract_digest: ContractDigest(-3_834_438_704_498_051_349),
-        };
-        let old_meta = Handshake {
-            contract_digest: ContractDigest(-7_142_917_348_224_538_747),
-        };
-        assert_eq!(
-            public_call::Input::receipt(&old_public),
-            HandshakeReceipt::ContractMismatch(public_call::DIGEST)
-        );
-        assert_eq!(
-            meta_call::Input::receipt(&old_meta),
-            HandshakeReceipt::ContractMismatch(meta_call::DIGEST)
-        );
+    fn both_sockets_refuse_the_predecessors_with_the_current_digest() {
+        for (old_public, old_meta) in [
+            (3_954_104_776_897_008_619, -4_411_439_462_134_814_759),
+            (3_670_452_718_644_902_924, 3_604_744_331_957_054_185),
+        ] {
+            let old_public = Handshake {
+                contract_digest: ContractDigest(old_public),
+            };
+            let old_meta = Handshake {
+                contract_digest: ContractDigest(old_meta),
+            };
+            assert_eq!(
+                public_call::Input::receipt(&old_public),
+                HandshakeReceipt::ContractMismatch(public_call::DIGEST)
+            );
+            assert_eq!(
+                meta_call::Input::receipt(&old_meta),
+                HandshakeReceipt::ContractMismatch(meta_call::DIGEST)
+            );
+        }
     }
 
     #[test]
@@ -188,145 +170,55 @@ mod tests {
         );
     }
 
-    /// The meta surface's pane inputs reach the daemon as they were asked,
-    /// with the caller the translator attached, and each answer comes back
-    /// under the name it was given.
-    #[test]
-    fn every_meta_pane_input_is_enveloped_whole_and_its_answer_read_back() {
-        use core_meta_capsule_nexus as core_meta;
-        use meta_signal_capsule_nexus as public;
-        use signal_capsule_nexus::{
-            AgentKind, AgentName, Command, Executable, Keys, Label, Outcome, Pane, PaneId, Root,
-            Session, Text, Workspace,
-        };
-        let caller = Caller {
+    fn caller() -> Caller {
+        Caller {
             user_id: shared_translator::UserId(1001),
             process_id: shared_translator::ProcessId(42),
-        };
-        let session = Session("main".into());
+        }
+    }
+
+    /// Each input reaches the Nexus as it was asked, with the caller the
+    /// translator attached, and each answer comes back as the Nexus gave it.
+    #[test]
+    fn a_public_input_is_enveloped_whole_and_its_answer_read_back() {
+        use capsule::signal::{Input, Output, Pane, PaneId, Session};
         let pane = Pane {
-            session: session.clone(),
+            session: Session("main".into()),
             pane_id: PaneId("w:p".into()),
         };
-        let workspace = Workspace {
-            session: session.clone(),
-            root: Root("/work".into()),
-            variable_vector: Vec::new(),
-        };
-        let command = Command {
-            agent_name: AgentName("probe".into()),
-            agent_kind: AgentKind::Codex,
-            executable: Executable::Configured,
-            string_vector: Vec::new(),
-        };
-        let (label, text, keys) = (
-            Label("probe".into()),
-            Text("hello".into()),
-            Keys(vec!["Enter".into()]),
+        let public_call::Input::Call(call) =
+            public_call::Input::enveloped(caller(), Input::Close(pane.clone()));
+        assert_eq!(call.caller, caller());
+        assert_eq!(call.public_input.0, Input::Close(pane));
+        let answered = public_call::Output::Answered(public_payload::Output(Output::Closed));
+        assert_eq!(
+            <public_call::Output as Answered>::answered(answered).expect("an answer"),
+            Output::Closed
         );
-        for (asked, carried) in [
-            (
-                public::Input::Create(workspace.clone()),
-                core_meta::Input::Create(workspace),
-            ),
-            (
-                public::Input::Start(public::Start_Data {
-                    pane: pane.clone(),
-                    command: command.clone(),
-                    label: label.clone(),
-                }),
-                core_meta::Input::Start(core_meta::Start_Data {
-                    pane: pane.clone(),
-                    command,
-                    label,
-                }),
-            ),
-            (
-                public::Input::Prompt(public::Prompt_Data {
-                    pane: pane.clone(),
-                    text: text.clone(),
-                }),
-                core_meta::Input::Prompt(core_meta::Prompt_Data {
-                    pane: pane.clone(),
-                    text,
-                }),
-            ),
-            (
-                public::Input::Press(public::Press_Data {
-                    pane: pane.clone(),
-                    keys: keys.clone(),
-                }),
-                core_meta::Input::Press(core_meta::Press_Data {
-                    pane: pane.clone(),
-                    keys,
-                }),
-            ),
-            (
-                public::Input::Close(pane.clone()),
-                core_meta::Input::Close(pane.clone()),
-            ),
-            (
-                public::Input::List(session.clone()),
-                core_meta::Input::List(session.clone()),
-            ),
-            (
-                public::Input::Subscribe(session.clone()),
-                core_meta::Input::Subscribe(session),
-            ),
-        ] {
-            let meta_call::Input::Call(call) = meta_call::Input::enveloped(caller.clone(), asked);
-            assert_eq!(call.caller, caller);
-            assert_eq!(call.meta_input.0, carried);
-        }
-        let unobserved = nexus::Unobserved::Unsubmitted;
-        for (answered, read) in [
-            (
-                core_meta::Output::Created(Outcome::Created(pane.clone())),
-                public::Output::Created(Outcome::Created(pane.clone())),
-            ),
-            (
-                core_meta::Output::Started(Outcome::Done),
-                public::Output::Started(Outcome::Done),
-            ),
-            (
-                core_meta::Output::Prompted(Outcome::Done),
-                public::Output::Prompted(Outcome::Done),
-            ),
-            (
-                core_meta::Output::Pressed(Outcome::Done),
-                public::Output::Pressed(Outcome::Done),
-            ),
-            (
-                core_meta::Output::Closed(Outcome::Done),
-                public::Output::Closed(Outcome::Done),
-            ),
-            (
-                core_meta::Output::Listed(Outcome::Listed(Vec::new())),
-                public::Output::Listed(Outcome::Listed(Vec::new())),
-            ),
-            (
-                core_meta::Output::Subscribed(signal::Frame::Opened(signal_capsule_nexus::Panes(
-                    Vec::new(),
-                ))),
-                public::Output::Subscribed(signal::Frame::Opened(signal_capsule_nexus::Panes(
-                    Vec::new(),
-                ))),
-            ),
-            (
-                core_meta::Output::SubscribeRefused(Outcome::Unknown(pane.clone())),
-                public::Output::SubscribeRefused(Outcome::Unknown(pane)),
-            ),
-            (
-                core_meta::Output::Unobserved(unobserved.clone()),
-                public::Output::Unobserved(unobserved),
-            ),
-        ] {
-            let response = meta_call::Output::Answered(meta_payload::Output(answered));
-            assert_eq!(
-                <meta_call::Output as Answered>::answered(response).expect("an answer"),
-                read
-            );
-        }
+        let failed = public_call::Output::Failed("refused".into());
+        assert_eq!(
+            <public_call::Output as Answered>::answered(failed)
+                .expect_err("a failure")
+                .0,
+            "refused"
+        );
+    }
+
+    #[test]
+    fn a_meta_input_is_enveloped_whole_and_its_answer_read_back() {
+        use capsule::meta::{Input, Output, Set};
+        use capsule::signal::Herdr;
+        let set = Set::Herdr(Herdr("/example/bin/herdr".into()));
+        let meta_call::Input::Call(call) =
+            meta_call::Input::enveloped(caller(), Input::Configure(set.clone()));
+        assert_eq!(call.caller, caller());
+        assert_eq!(call.meta_input.0, Input::Configure(set.clone()));
+        let answered =
+            meta_call::Output::Answered(meta_payload::Output(Output::Configured(set.clone())));
+        assert_eq!(
+            <meta_call::Output as Answered>::answered(answered).expect("an answer"),
+            Output::Configured(set)
+        );
     }
 
     #[test]
@@ -338,6 +230,14 @@ mod tests {
         assert_eq!(
             names.meta_translator_socket.0,
             "capsule-meta-translator.sock"
+        );
+    }
+
+    #[test]
+    fn the_configuration_file_is_named_for_the_capsule() {
+        assert_eq!(
+            crate::CONFIGURATION_FILE_NAME,
+            "capsule-configuration.signal"
         );
     }
 }

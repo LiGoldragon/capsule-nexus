@@ -1,9 +1,0 @@
-Matrix
-[ :signal_capsule_nexus:[ Owner Pane Workspace Label State Attempt MatrixRefusal CreationId ] ; imports
-  :translator:[ Principal ] ]
-[ OwnedPane.{ Owner Pane Workspace Option<Label> State Attempt } ; an owned pane, who owns it and its bounded attempt state
-  PendingCreation.{ CreationId Principal Workspace } ]
-[ ]
-[ Answer.[ Succeeded
-            Failed.MatrixRefusal ] ]
-[ ]

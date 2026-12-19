@@ -12,5 +12,5 @@ impl Translator for CapsuleTranslator {
 impl translator_serving::Translating for CapsuleTranslator {
     type PublicCall = capsule_nexus_wire::public_call::Input;
     type MetaCall = capsule_nexus_wire::meta_call::Input;
-    type Emission = emission_capsule_nexus::Emission;
+    type Emission = capsule::emission::Emission;
 }

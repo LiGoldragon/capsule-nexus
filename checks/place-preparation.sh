@@ -4,6 +4,8 @@
 # its sockets. Cases: fresh, repeated start, legacy-only byte-preserving move, destination-only
 # reopen, both stores refused with both unchanged, failure after the move with a completing retry,
 # two daemons started together on one legacy place, and no socket or child after a refusal.
+# The Nexus starts only from its configuration file in its state directory, so each case that
+# starts one holds that file in the state it prepares, or in the legacy state that moves to it.
 set -euo pipefail
 
 package=${1:?package}
@@ -58,7 +60,12 @@ reset() {
   rm -rf "$base/run" "$base/home" "$base"/*.log
   mkdir -p "$base/run" "$base/home"
 }
+configure() {
+  mkdir -p "$1"
+  "$package/bin/capsule-configuration" "$1/capsule-configuration.signal" '{ /bin/true [ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ] }'
+}
 seed_legacy() {
+  configure "$legacy"
   mkdir -p "$legacy/nested"
   printf 'first\0second\n' >"$legacy/record"
   printf '\377\000\376' >"$legacy/nested/binary"
@@ -106,8 +113,9 @@ daemon=$started
   ! [[ -S $directory/capsule.sock || -S $directory/capsule-meta.sock ]]
 }
 
-# launcher: fresh, then a repeated start changes nothing
+# launcher: a state of only its configuration, then a repeated start changes nothing
 reset
+configure "$state"
 start_pair
 wait_for pair_bound
 [[ -d $directory && -d $state && ! -e $legacy ]]
@@ -130,7 +138,7 @@ stop_all
 
 # launcher: destination-only state reopens unchanged, twice
 reset
-mkdir -p "$state"
+configure "$state"
 printf 'current' >"$state/record"
 before=$(tree "$state")
 start_pair

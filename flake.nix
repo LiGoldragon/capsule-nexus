@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus v0 — typed core, daemon, and external translator";
+  description = "Capsule Nexus 1.0.1 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -39,7 +39,7 @@
           '';
           cli = pkgs.runCommand "capsule-nexus-cli" { } ''
             mkdir -p "$out/bin" "$out/libexec"
-            for executable in capsule capsule-meta capsule-place; do
+            for executable in capsule capsule-meta capsule-place capsule-configuration; do
               cp ${built}/bin/$executable "$out/bin/$executable"
             done
             cp ${built}/bin/capsule-pair "$out/libexec/capsule-pair-launcher"
@@ -103,22 +103,23 @@
             # Local imports are resolved across the declarations of one crate.
             # Keep each filename: Ethos maps its stem to its Rust namespace.
             contractGroups = {
-              core = [
-                { declaration = ./ethos/operation.ethos; committed = ./crates/core/src/generated/operation.rs; }
-                { declaration = ./ethos/memory.ethos; committed = ./crates/core/src/generated/memory.rs; }
+              message = [
+                { declaration = ./crates/message/ethos/signal.ethos; committed = ./crates/message/src/generated/signal.rs; }
               ];
-              emission = [
-                { declaration = ./crates/emission/ethos/emission.ethos; committed = ./crates/emission/src/generated/emission.rs; }
-                { declaration = ./ethos/argument.ethos; committed = ./crates/emission/src/generated/argument.rs; }
+              harness = [
+                { declaration = ./crates/harness/ethos/library.ethos; committed = ./crates/harness/src/generated/library.rs; }
+              ];
+              contract = [
+                { declaration = ./crates/contract/ethos/signal.ethos; committed = ./crates/contract/src/generated/signal.rs; }
+                { declaration = ./crates/contract/ethos/meta.ethos; committed = ./crates/contract/src/generated/meta.rs; }
+                { declaration = ./crates/contract/ethos/matrix.ethos; committed = ./crates/contract/src/generated/matrix.rs; }
+                { declaration = ./crates/contract/ethos/emission.ethos; committed = ./crates/contract/src/generated/emission.rs; }
               ];
               wire = [
                 { declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; }
                 { declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; }
                 { declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; }
                 { declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; }
-              ];
-              core-meta = [
-                { declaration = ./crates/core-meta/ethos/core-meta.ethos; committed = ./crates/core-meta/src/generated.rs; }
               ];
             };
             checkGroup = crate: declarations:
@@ -134,7 +135,7 @@
                 } (builtins.readFile ./checks/generated-contract.sh);
                 comparison = c:
                   let name = lib.removeSuffix ".ethos" (fileName c);
-                  in lib.nameValuePair "${name}-generated" (pkgs.runCommand "${name}-generated" { } ''
+                  in lib.nameValuePair "${crate}-${name}-generated" (pkgs.runCommand "${crate}-${name}-generated" { } ''
                     cmp ${generated}/${name}.rs ${c.committed}
                     touch "$out"
                   '');
@@ -169,8 +170,6 @@
             '';
             paired-relaunch = script "paired-relaunch" { };
             place-preparation = script "place-preparation" { };
-            delayed-start = script "delayed-start" { };
-            meta-connection-isolation = script "meta-connection-isolation" { nativeBuildInputs = [ pkgs.python3 ]; };
           };
       };
     in

@@ -1,0 +1,33 @@
+Emission
+[ signal:[ Herdr Session Pane Label Directory Harness Model ModelId Key Known ]
+  :message:signal:[ Message ]
+  :harness:[ Launch ] ]
+[ WorkspaceCreate.{ Herdr Session Directory Label }
+  PaneReport.{ Herdr Pane Label }
+  AgentStart.{ Herdr Pane Harness Model ModelId Option<Launch> }
+  AgentPrompt.{ Herdr Pane Message }
+  SendKeys.{ Herdr Pane ⟦Key⟧ }
+  PaneClose.{ Herdr Pane }
+  AgentList.{ Herdr Session } ]
+[ Creating.[
+    Created.Pane
+    Uncreated.Integer ]
+  Reporting.[
+    Reported
+    Unreported.Integer ]
+  Starting.[
+    Started
+    Unstarted.Integer ]
+  Prompting.[
+    Prompted
+    Unprompted.Integer ]
+  Pressing.[
+    Pressed
+    Unpressed.Integer ]
+  Closing.[
+    Closed
+    Unclosed.Integer ]
+  Listing.[
+    Listed.⟦Known⟧
+    Unlisted.Integer ] ]
+[]

@@ -1,0 +1,5 @@
+Library
+[]
+[ Message.[ Notice.String Question.String ] ]           ; a stand-in for the message contract, not designed yet
+[]
+[]
