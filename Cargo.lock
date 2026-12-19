@@ -51,7 +51,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-contract"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "datom-codec",
  "harness-nexus-library",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "1.3.0"
+version = "1.3.1"
 dependencies = [
  "capsule-contract",
  "datom-codec",
@@ -780,7 +780,7 @@ dependencies = [
 [[package]]
 name = "translator-client"
 version = "0.10.0"
-source = "git+https://github.com/LiGoldragon/translator?rev=a889e54dfced39c54eada73b3d406d22f8b3ce83#a889e54dfced39c54eada73b3d406d22f8b3ce83"
+source = "git+https://github.com/LiGoldragon/translator?rev=ff0629ac3d71b6ff54d237e81fb5611dc7382f47#ff0629ac3d71b6ff54d237e81fb5611dc7382f47"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
@@ -793,7 +793,7 @@ dependencies = [
 [[package]]
 name = "translator-contract"
 version = "0.7.0"
-source = "git+https://github.com/LiGoldragon/translator?rev=a889e54dfced39c54eada73b3d406d22f8b3ce83#a889e54dfced39c54eada73b3d406d22f8b3ce83"
+source = "git+https://github.com/LiGoldragon/translator?rev=ff0629ac3d71b6ff54d237e81fb5611dc7382f47#ff0629ac3d71b6ff54d237e81fb5611dc7382f47"
 dependencies = [
  "datom-codec",
  "nexus",
@@ -806,8 +806,8 @@ dependencies = [
 
 [[package]]
 name = "translator-serving"
-version = "0.15.1"
-source = "git+https://github.com/LiGoldragon/translator?rev=a889e54dfced39c54eada73b3d406d22f8b3ce83#a889e54dfced39c54eada73b3d406d22f8b3ce83"
+version = "0.15.2"
+source = "git+https://github.com/LiGoldragon/translator?rev=ff0629ac3d71b6ff54d237e81fb5611dc7382f47#ff0629ac3d71b6ff54d237e81fb5611dc7382f47"
 dependencies = [
  "datom-codec",
  "nexus",

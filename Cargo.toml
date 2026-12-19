@@ -24,6 +24,6 @@ tokio = { version = "1.53", default-features = false }
 # sub-crates themselves name (0.14.0): its source is the root 0.14.1 holds, and
 # the graph holds one translator.
 shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "6c878ba8cc8ab7ae1de89b3a5dbd7a91f62cbcd1", default-features = false, features = ["unix"] }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "a889e54dfced39c54eada73b3d406d22f8b3ce83", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "a889e54dfced39c54eada73b3d406d22f8b3ce83", default-features = false }
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "a889e54dfced39c54eada73b3d406d22f8b3ce83", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "ff0629ac3d71b6ff54d237e81fb5611dc7382f47", default-features = false }

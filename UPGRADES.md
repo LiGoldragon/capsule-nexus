@@ -1,5 +1,17 @@
 # Upgrades
 
+## 1.3.1 — translator `ff0629a`
+
+**A revision: nothing on the wire or in the file changes, and a 1.3.0 peer
+still greets.** The public socket greets with `1933157206963538476` and the
+meta socket with `-1905296531735238087`, as in 1.3.0.
+
+- **translator-client 0.10.0, translator-contract 0.7.0 and translator-serving
+  0.15.2 at `ff0629a`**, together, in place of `a889e54` (Direction's oorq), so
+  every repository of the repin names one translator commit. translator-serving
+  0.15.2 changes a doc and a test only. The translator root stays at
+  `6c878ba`, the revision the sub-crates name.
+
 ## 1.3.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator 0.14.1
 
 **Move all peers together; a 1.2.5 peer does not greet.** The public socket
