@@ -14,6 +14,7 @@ use capsule::signal::{
 };
 use harness::{Launch, SessionId};
 use message::signal::Message;
+use nexus::{Rejection, Unobserved};
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -114,7 +115,7 @@ fn a_workspace_is_created_without_focus_and_its_root_pane_is_the_pane_created() 
     let fixture = Fixture::answering(WORKSPACE_CREATED);
     assert_eq!(
         workspace_create(&fixture).emit(),
-        Creating_Data::Created(pane("w:p"))
+        Ok(Creating_Data::Created(pane("w:p")))
     );
     assert_eq!(
         fixture.arguments(),
@@ -140,7 +141,7 @@ fn a_pane_reports_its_label_as_the_agent_it_displays() {
         pane: pane("w:p"),
         label: Label("{ Test Capsule }".into()),
     };
-    assert_eq!(emission.emit(), Reporting_Data::Reported);
+    assert_eq!(emission.emit(), Ok(Reporting_Data::Reported));
     assert_eq!(
         fixture.arguments(),
         words(&[
@@ -183,7 +184,7 @@ fn an_agent_is_started_under_its_kind_its_model_and_its_pane_with_the_model_id()
         model_id: ModelId("claude-haiku-5-5".into()),
         ..agent_start(&fixture, Harness::Claude, Model::Haiku, "w1:p1", None)
     };
-    assert_eq!(emission.emit(), Starting_Data::Started);
+    assert_eq!(emission.emit(), Ok(Starting_Data::Started));
     assert_eq!(
         fixture.arguments(),
         words(&[
@@ -213,7 +214,7 @@ fn an_agent_name_is_lowercase_with_dashes_and_cut_to_thirty_two_characters() {
         "W_1:Pane.Ünder-the-sea-and-then-some-more",
         None,
     );
-    assert_eq!(emission.emit(), Starting_Data::Started);
+    assert_eq!(emission.emit(), Ok(Starting_Data::Started));
     let arguments = fixture.arguments();
     let name = &arguments[4];
     assert_eq!(name, "codex-sol-w_1-pane--nder-the-sea");
@@ -234,7 +235,9 @@ fn every_model_is_in_the_agent_name_by_its_lowercase_word() {
         (Model::Luna, "luna"),
         (Model::Terra, "terra"),
     ] {
-        agent_start(&fixture, Harness::Claude, model, "w1:p1", None).emit();
+        agent_start(&fixture, Harness::Claude, model, "w1:p1", None)
+            .emit()
+            .expect("started");
         assert_eq!(
             fixture.arguments()[4],
             format!("claude-{word}-w1-p1"),
@@ -249,7 +252,9 @@ fn a_launch_goes_into_the_harnesss_own_command_line_after_the_model() {
     let begin = || Some(Launch::Begin(SessionId("abc-1".into())));
     let resume = || Some(Launch::Resume(SessionId("abc-1".into())));
     let tail = |harness, launch| {
-        agent_start(&fixture, harness, Model::Haiku, "w1:p1", launch).emit();
+        agent_start(&fixture, harness, Model::Haiku, "w1:p1", launch)
+            .emit()
+            .expect("started");
         fixture.arguments()[10..].to_vec()
     };
     assert_eq!(
@@ -288,7 +293,7 @@ fn a_prompt_carries_its_message_written_as_its_datom() {
         pane: pane("w:p"),
         message: Message::Notice("The fix is landed.".into()),
     };
-    assert_eq!(emission.emit(), Prompting_Data::Prompted);
+    assert_eq!(emission.emit(), Ok(Prompting_Data::Prompted));
     assert_eq!(
         fixture.arguments(),
         words(&[
@@ -304,7 +309,7 @@ fn a_prompt_carries_its_message_written_as_its_datom() {
         message: Message::Question("Is it landed?".into()),
         ..emission
     };
-    question.emit();
+    question.emit().expect("prompted");
     assert_eq!(fixture.arguments()[5], "Question.«Is it landed?»");
 }
 
@@ -323,7 +328,7 @@ fn each_key_is_pressed_under_herdrs_name_for_it() {
             Key::ControlC,
         ],
     };
-    assert_eq!(emission.emit(), Pressing_Data::Pressed);
+    assert_eq!(emission.emit(), Ok(Pressing_Data::Pressed));
     assert_eq!(
         fixture.arguments(),
         words(&[
@@ -349,7 +354,7 @@ fn a_pane_is_closed_by_its_id() {
         herdr: fixture.herdr(),
         pane: pane("w:p"),
     };
-    assert_eq!(emission.emit(), Closing_Data::Closed);
+    assert_eq!(emission.emit(), Ok(Closing_Data::Closed));
     assert_eq!(
         fixture.arguments(),
         words(&["--session", "main", "pane", "close", "w:p"])
@@ -373,7 +378,7 @@ fn a_listing_keeps_the_agents_that_run_a_harness_the_nexus_knows_and_reads_their
     };
     assert_eq!(
         emission.emit(),
-        Listing_Data::Listed(vec![
+        Ok(Listing_Data::Listed(vec![
             known(
                 "w:1",
                 Harness::Claude,
@@ -387,7 +392,7 @@ fn a_listing_keeps_the_agents_that_run_a_harness_the_nexus_knows_and_reads_their
             known("w:7", Harness::Claude, None, None),
             known("w:8", Harness::Claude, None, None),
             known("w:9", Harness::Claude, None, None),
-        ])
+        ]))
     );
     assert_eq!(
         fixture.arguments(),
@@ -407,11 +412,11 @@ exit 7"#,
             pane: pane("w:p"),
         }
         .emit(),
-        Closing_Data::Unclosed(7)
+        Ok(Closing_Data::Unclosed(7))
     );
     assert_eq!(
         workspace_create(&fixture).emit(),
-        Creating_Data::Uncreated(7)
+        Ok(Creating_Data::Uncreated(7))
     );
     assert_eq!(
         AgentList_Data {
@@ -419,15 +424,8 @@ exit 7"#,
             session: Session("main".into()),
         }
         .emit(),
-        Listing_Data::Unlisted(7)
+        Ok(Listing_Data::Unlisted(7))
     );
-}
-
-/// What an emission that has no outcome ends with: its exchange ends
-/// unanswered, and the reason names the Unobserved the Nexus is owed.
-fn unobserved(emit: impl FnOnce() + std::panic::UnwindSafe) -> String {
-    let ended = std::panic::catch_unwind(emit).expect_err("no outcome");
-    ended.downcast_ref::<String>().cloned().unwrap_or_default()
 }
 
 #[test]
@@ -439,25 +437,16 @@ fn a_reply_that_cannot_be_read_is_no_outcome_the_call_may_have_been_made() {
         r#"{"id":"x","result":{"type":"workspace_created"}}"#,
     ] {
         let fixture = Fixture::new(&format!("printf '%s' '{reply}'"));
-        let created = workspace_create(&fixture);
-        assert!(
-            unobserved(move || {
-                created.emit();
-            })
-            .contains("Unanswered"),
+        assert_eq!(
+            workspace_create(&fixture).emit(),
+            Err(Unobserved::Unanswered),
             "{reply}"
         );
         let listing = AgentList_Data {
             herdr: fixture.herdr(),
             session: Session("main".into()),
         };
-        assert!(
-            unobserved(move || {
-                listing.emit();
-            })
-            .contains("Unanswered"),
-            "{reply}"
-        );
+        assert_eq!(listing.emit(), Err(Unobserved::Unanswered), "{reply}");
     }
 }
 
@@ -468,18 +457,18 @@ fn a_herdr_that_cannot_be_run_is_no_outcome_nothing_was_done() {
         herdr: missing.clone(),
         pane: pane("w:p"),
     };
-    assert!(unobserved(move || {
-        closing.emit();
-    })
-    .contains("Rejected(Unadmitted)"));
+    assert_eq!(
+        closing.emit(),
+        Err(Unobserved::Rejected(Rejection::Unadmitted))
+    );
     let listing = AgentList_Data {
         herdr: missing,
         session: Session("main".into()),
     };
-    assert!(unobserved(move || {
-        listing.emit();
-    })
-    .contains("Rejected(Unadmitted)"));
+    assert_eq!(
+        listing.emit(),
+        Err(Unobserved::Rejected(Rejection::Unadmitted))
+    );
 }
 
 #[test]
@@ -489,10 +478,7 @@ fn a_herdr_a_signal_ends_is_no_outcome_the_call_may_have_been_made() {
         herdr: fixture.herdr(),
         pane: pane("w:p"),
     };
-    assert!(unobserved(move || {
-        closing.emit();
-    })
-    .contains("Unanswered"));
+    assert_eq!(closing.emit(), Err(Unobserved::Unanswered));
 }
 
 #[test]
@@ -500,7 +486,7 @@ fn the_emission_enum_dispatches_each_emission_to_its_own_outcome() {
     let fixture = Fixture::answering(WORKSPACE_CREATED);
     assert_eq!(
         Emission::WorkspaceCreate(workspace_create(&fixture)).emit(),
-        Outcome::Creating(Creating_Data::Created(pane("w:p")))
+        Ok(Outcome::Creating(Creating_Data::Created(pane("w:p"))))
     );
     let fixture = Fixture::answering(r#"{"id":"cli:pane:close","result":{"type":"ok"}}"#);
     assert_eq!(
@@ -509,6 +495,6 @@ fn the_emission_enum_dispatches_each_emission_to_its_own_outcome() {
             pane: pane("w:p"),
         })
         .emit(),
-        Outcome::Closing(Closing_Data::Closed)
+        Ok(Outcome::Closing(Closing_Data::Closed))
     );
 }

@@ -51,7 +51,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-contract"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "datom-codec",
  "harness",
@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -103,19 +103,17 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "capsule-contract",
  "datom-codec",
  "harness",
  "message",
- "mio",
  "nexus",
  "nexus-exchange",
  "protos",
  "rkyv",
  "signal",
- "tokio",
  "translator",
  "translator-contract",
 ]
@@ -253,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "harness"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "datom-codec",
  "protos",
@@ -329,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "message"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "datom-codec",
  "protos",
@@ -778,7 +776,7 @@ dependencies = [
 [[package]]
 name = "translator-client"
 version = "0.9.0"
-source = "git+https://github.com/LiGoldragon/translator?rev=2d7f0e5360bfbf086366c3de422a2dcb3dc0f080#2d7f0e5360bfbf086366c3de422a2dcb3dc0f080"
+source = "git+https://github.com/LiGoldragon/translator?rev=d59fb486e737f447a98671254df1bc8a7bcdc329#d59fb486e737f447a98671254df1bc8a7bcdc329"
 dependencies = [
  "datom-codec",
  "nexus-exchange",
@@ -790,10 +788,11 @@ dependencies = [
 
 [[package]]
 name = "translator-contract"
-version = "0.4.0"
-source = "git+https://github.com/LiGoldragon/translator?rev=2d7f0e5360bfbf086366c3de422a2dcb3dc0f080#2d7f0e5360bfbf086366c3de422a2dcb3dc0f080"
+version = "0.5.0"
+source = "git+https://github.com/LiGoldragon/translator?rev=d59fb486e737f447a98671254df1bc8a7bcdc329#d59fb486e737f447a98671254df1bc8a7bcdc329"
 dependencies = [
  "datom-codec",
+ "nexus",
  "protos",
  "rkyv",
  "signal",
@@ -801,10 +800,11 @@ dependencies = [
 
 [[package]]
 name = "translator-serving"
-version = "0.12.0"
-source = "git+https://github.com/LiGoldragon/translator?rev=2d7f0e5360bfbf086366c3de422a2dcb3dc0f080#2d7f0e5360bfbf086366c3de422a2dcb3dc0f080"
+version = "0.13.0"
+source = "git+https://github.com/LiGoldragon/translator?rev=d59fb486e737f447a98671254df1bc8a7bcdc329#d59fb486e737f447a98671254df1bc8a7bcdc329"
 dependencies = [
  "datom-codec",
+ "nexus",
  "nexus-exchange",
  "nexus-querying",
  "nexus-serving",

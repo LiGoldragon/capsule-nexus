@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -322,7 +322,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         crateBin = [
           {
@@ -400,7 +400,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         crateBin = [
           {
@@ -505,7 +505,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -518,11 +518,6 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
-          }
-          {
-            name = "mio";
-            packageId = "mio";
-            features = [ "log" ];
           }
           {
             name = "nexus-exchange";
@@ -544,12 +539,6 @@ rec {
             name = "signal";
             packageId = "signal";
             usesDefaultFeatures = false;
-          }
-          {
-            name = "tokio";
-            packageId = "tokio";
-            usesDefaultFeatures = false;
-            features = [ "macros" "io-util" "net" "signal" "time" "tracing" ];
           }
           {
             name = "translator";
@@ -978,7 +967,7 @@ rec {
       };
       "harness" = rec {
         crateName = "harness";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/harness; };
         dependencies = [
@@ -1192,7 +1181,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.0.1";
+        version = "1.0.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [
@@ -2740,8 +2729,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "d59fb486e737f447a98671254df1bc8a7bcdc329";
+          sha256 = "1ygxj1vpqy6wnidgd7m60b57h3ihx9ksjh8qkqsvlc4dskwmfpp5";
         };
         libName = "translator_client";
         dependencies = [
@@ -2786,13 +2775,13 @@ rec {
       };
       "translator-contract" = rec {
         crateName = "translator-contract";
-        version = "0.4.0";
+        version = "0.5.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "d59fb486e737f447a98671254df1bc8a7bcdc329";
+          sha256 = "1ygxj1vpqy6wnidgd7m60b57h3ihx9ksjh8qkqsvlc4dskwmfpp5";
         };
         libName = "translator_contract";
         dependencies = [
@@ -2800,6 +2789,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "protos";
@@ -2826,13 +2820,13 @@ rec {
       };
       "translator-serving" = rec {
         crateName = "translator-serving";
-        version = "0.12.0";
+        version = "0.13.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/translator";
-          rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080";
-          sha256 = "1m65qi0k32192dr57rybm2rqwicxr7nk9iy920ccj7vzxk97ah8r";
+          rev = "d59fb486e737f447a98671254df1bc8a7bcdc329";
+          sha256 = "1ygxj1vpqy6wnidgd7m60b57h3ihx9ksjh8qkqsvlc4dskwmfpp5";
         };
         libName = "translator_serving";
         dependencies = [
@@ -2840,6 +2834,11 @@ rec {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "nexus-exchange";

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The live proof of the Capsule Nexus 1.0.1, on a Herdr of its own.
+# The live proof of the Capsule Nexus 1.0.2, on a Herdr of its own.
 #
 #   proof/live-capsule.sh <package-dir> <herdr-path> <directory> [<harness> <model>]
 #

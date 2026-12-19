@@ -16,7 +16,6 @@ nexus-querying = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd
 nexus-serving = { git = "https://github.com/LiGoldragon/nexus", rev = "7708f8fd1e6dbea514946018f1b471e186bc4ab0", default-features = false }
 tokio = { version = "1.53", default-features = false }
 shared-translator = { package = "translator", git = "https://github.com/LiGoldragon/translator", rev = "ec4980317a06b2d0c2d3430e6d4f9e6dd47c7eb0", default-features = false, features = ["unix"] }
-translator = { git = "https://github.com/LiGoldragon/translator", rev = "ec4980317a06b2d0c2d3430e6d4f9e6dd47c7eb0", default-features = false }
-translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080", default-features = false }
-translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080", default-features = false }
-translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "2d7f0e5360bfbf086366c3de422a2dcb3dc0f080", default-features = false }
+translator-client = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }
+translator-serving = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }
+translator-contract = { git = "https://github.com/LiGoldragon/translator", rev = "d59fb486e737f447a98671254df1bc8a7bcdc329", default-features = false }

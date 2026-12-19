@@ -1,6 +1,6 @@
 [package]
 name = "capsule-nexus-wire"
-version = "1.0.1"
+version = "1.0.2"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -24,9 +24,6 @@ signal = { workspace = true }
 capsule-contract = { path = "../contract" }
 shared-translator.workspace = true
 nexus-exchange.workspace = true
-# The shared feature set requires these dependency edges in the Cargo graph.
-tokio = { version = "1.53", default-features = false, features = ["macros", "io-util", "net", "signal", "time", "tracing"] }
-mio = { version = "1.2", features = ["log"] }
 
 [dev-dependencies]
 nexus.workspace = true

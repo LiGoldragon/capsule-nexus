@@ -1,5 +1,19 @@
 # Upgrades
 
+## 1.0.2 — an emission with no outcome is answered Unobserved
+
+Audit finding 1 and 10. The contract and the greetings are unchanged; the
+translator and the Nexus move together only for the translator library.
+
+- **`emit` returns `Result<Outcome, Unobserved>`**, on translator-contract
+  0.5.0 and translator-serving 0.13.0 (translator `d59fb48`). A herdr that
+  cannot be run reaches the Nexus as `Unobserved.Rejected.Unadmitted`, and an
+  unreadable reply or a herdr ended by a signal as `Unobserved.Unanswered`.
+  The panic that ended the translator's connection thread (`carried`) is gone.
+- **Leftover dependencies removed:** the unused `translator` workspace entry,
+  and `tokio` and `mio` in `crates/wire`. `shared-translator` stays at
+  `ec49803`, the root crate the nexus crates pin, so the graph holds one.
+
 ## 1.0.1 — the Matrix keeps only the Configuration; a refused Start closes its pane
 
 From Notion capsule-nexus 1.2.0.

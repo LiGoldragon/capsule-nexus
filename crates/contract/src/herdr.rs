@@ -16,12 +16,8 @@
 //!   signal: no outcome, `Unobserved.Unanswered`, as the call may have been
 //!   made.
 //!
-//! The shared translator library answers every emission with an outcome, so
-//! it cannot yet send an `Unobserved` in its place (Design Nexus proposes
-//! that `emit` return `Result<Outcome, Unobserved>`). Until it can, an
-//! emission with no outcome ends its exchange unanswered: the translator's
-//! connection thread stops with the reason on its standard error, and the
-//! Nexus reads `Unobserved.Unanswered`.
+//! Each `emit` returns the outcome or the `Unobserved`, and the shared
+//! translator serving answers the Nexus with the same.
 
 use crate::emission::{
     AgentList_Data, AgentPrompt_Data, AgentStart_Data, Closing_Data, Creating_Data, Emission,
@@ -95,15 +91,6 @@ fn ended<Outcome>(
         Ok(outcome) => Ok(outcome),
         Err(Ending::Exited(status)) => Ok(refused(status)),
         Err(Ending::Unobserved(unobserved)) => Err(unobserved),
-    }
-}
-
-/// The outcome the library can carry today: an emission with no outcome
-/// ends its exchange unanswered (see the module's account).
-fn carried<Outcome>(observed: Result<Outcome, Unobserved>) -> Outcome {
-    match observed {
-        Ok(outcome) => outcome,
-        Err(unobserved) => panic!("herdr gave this emission no outcome: {unobserved:?}"),
     }
 }
 
@@ -318,7 +305,7 @@ impl HerdrAgents {
 impl Emittable for WorkspaceCreate_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Creating_Data {
+    fn emit(&self) -> Result<Creating_Data, Unobserved> {
         let call = Call {
             program: &self.herdr,
             session: &self.session,
@@ -336,14 +323,14 @@ impl Emittable for WorkspaceCreate_Data {
             .run()
             .and_then(|reply| HerdrWorkspace::read(&reply))
             .map(|workspace| Creating_Data::Created(workspace.root_pane(&self.session)));
-        carried(ended(created, Creating_Data::Uncreated))
+        ended(created, Creating_Data::Uncreated)
     }
 }
 
 impl Emittable for PaneReport_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Reporting_Data {
+    fn emit(&self) -> Result<Reporting_Data, Unobserved> {
         let call = Call {
             program: &self.herdr,
             session: &self.pane.session,
@@ -357,17 +344,17 @@ impl Emittable for PaneReport_Data {
                 &self.label.0,
             ]),
         };
-        carried(ended(
+        ended(
             call.done().map(|()| Reporting_Data::Reported),
             Reporting_Data::Unreported,
-        ))
+        )
     }
 }
 
 impl Emittable for AgentStart_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Starting_Data {
+    fn emit(&self) -> Result<Starting_Data, Unobserved> {
         let name = agent_name(&self.harness, &self.model, &self.pane);
         let mut words = arguments(&[
             "agent",
@@ -389,34 +376,34 @@ impl Emittable for AgentStart_Data {
             session: &self.pane.session,
             arguments: words,
         };
-        carried(ended(
+        ended(
             call.done().map(|()| Starting_Data::Started),
             Starting_Data::Unstarted,
-        ))
+        )
     }
 }
 
 impl Emittable for AgentPrompt_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Prompting_Data {
+    fn emit(&self) -> Result<Prompting_Data, Unobserved> {
         let message = self.message.datomize(Vec::new()).protosize().textualize();
         let call = Call {
             program: &self.herdr,
             session: &self.pane.session,
             arguments: arguments(&["agent", "prompt", &self.pane.pane_id.0, &message]),
         };
-        carried(ended(
+        ended(
             call.done().map(|()| Prompting_Data::Prompted),
             Prompting_Data::Unprompted,
-        ))
+        )
     }
 }
 
 impl Emittable for SendKeys_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Pressing_Data {
+    fn emit(&self) -> Result<Pressing_Data, Unobserved> {
         let mut words = arguments(&["pane", "send-keys", &self.pane.pane_id.0]);
         words.extend(self.key_vector.iter().map(|key| key.name().to_owned()));
         let call = Call {
@@ -424,33 +411,33 @@ impl Emittable for SendKeys_Data {
             session: &self.pane.session,
             arguments: words,
         };
-        carried(ended(
+        ended(
             call.done().map(|()| Pressing_Data::Pressed),
             Pressing_Data::Unpressed,
-        ))
+        )
     }
 }
 
 impl Emittable for PaneClose_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Closing_Data {
+    fn emit(&self) -> Result<Closing_Data, Unobserved> {
         let call = Call {
             program: &self.herdr,
             session: &self.pane.session,
             arguments: arguments(&["pane", "close", &self.pane.pane_id.0]),
         };
-        carried(ended(
+        ended(
             call.done().map(|()| Closing_Data::Closed),
             Closing_Data::Unclosed,
-        ))
+        )
     }
 }
 
 impl Emittable for AgentList_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
-    fn emit(&self) -> Listing_Data {
+    fn emit(&self) -> Result<Listing_Data, Unobserved> {
         let call = Call {
             program: &self.herdr,
             session: &self.session,
@@ -460,7 +447,7 @@ impl Emittable for AgentList_Data {
             .run()
             .and_then(|reply| HerdrAgents::read(&reply))
             .map(|agents| Listing_Data::Listed(agents.into_known(&self.session)));
-        carried(ended(listed, Listing_Data::Unlisted))
+        ended(listed, Listing_Data::Unlisted)
     }
 }
 
@@ -468,15 +455,15 @@ impl Emittable for AgentList_Data {
 impl Emittable for Emission {
     type Outcome = Outcome;
 
-    fn emit(&self) -> Outcome {
+    fn emit(&self) -> Result<Outcome, Unobserved> {
         match self {
-            Emission::WorkspaceCreate(emission) => Outcome::Creating(emission.emit()),
-            Emission::PaneReport(emission) => Outcome::Reporting(emission.emit()),
-            Emission::AgentStart(emission) => Outcome::Starting(emission.emit()),
-            Emission::AgentPrompt(emission) => Outcome::Prompting(emission.emit()),
-            Emission::SendKeys(emission) => Outcome::Pressing(emission.emit()),
-            Emission::PaneClose(emission) => Outcome::Closing(emission.emit()),
-            Emission::AgentList(emission) => Outcome::Listing(emission.emit()),
+            Emission::WorkspaceCreate(emission) => emission.emit().map(Outcome::Creating),
+            Emission::PaneReport(emission) => emission.emit().map(Outcome::Reporting),
+            Emission::AgentStart(emission) => emission.emit().map(Outcome::Starting),
+            Emission::AgentPrompt(emission) => emission.emit().map(Outcome::Prompting),
+            Emission::SendKeys(emission) => emission.emit().map(Outcome::Pressing),
+            Emission::PaneClose(emission) => emission.emit().map(Outcome::Closing),
+            Emission::AgentList(emission) => emission.emit().map(Outcome::Listing),
         }
     }
 }
