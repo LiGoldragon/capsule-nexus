@@ -1,5 +1,52 @@
 # Upgrades
 
+## 1.3.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator 0.14.1
+
+**Move all peers together; a 1.2.5 peer does not greet.** The public socket
+greets with `1933157206963538476` and the meta socket with
+`-1905296531735238087` (checked by printing
+`<capsule::signal::Input as Greeting>::GREETING` and
+`<capsule::meta::Input as Greeting>::GREETING` of this build), in place of
+`3201765465725208255` and `-5205579676146819623`, which are refused with the
+new digest. The greeting is now the `Input`'s digest composed with the
+`Output`'s; the per-file `DIGEST` constants are gone.
+
+**The configuration file is read as it is.** Nothing in the Matrix's shape
+moves: `Configuration.{ Herdr Latests }` is the same archive, so a file of
+1.2.5 reads and no upgrade is written. The configuration signal file's
+digest, `<capsule::matrix::Configuration as Contracted>::CONTRACT_DIGEST`
+(`5748657824762717695`), is new at this Ethos Zero (1.2.5 generated none for
+the Matrix); the file does not carry it. The repin moves the wire and the
+greetings, so every member takes a minor version, and no subversion is cut for
+the file.
+
+- **ethos-zero 52.0.1 (E, `ffd49c2`)**, the flake input (now named by
+  revision, locked to it) and the generated-contract check that regenerates
+  each committed contract. All four generated files are regenerated at E:
+  every type bears `Contracted`, each `Input` bears `Greeting`, the
+  `Configuration` bears a digest, and the emission's seven request structs
+  are named `WorkspaceCreate`, `PaneReport`, `AgentStart`, `AgentPrompt`,
+  `SendKeys`, `PaneClose` and `AgentList` (they were `…_Data`); the
+  daemon and the translator's emitters follow.
+- **signal 18.0.0 (S, `1ba7c85`)**, nexus 0.18.0, nexus-exchange and
+  nexus-querying 0.12.0, nexus-serving 0.13.0 (N, `b066d9d`), translator
+  sub-crates at `a889e54` (in place of T's `e4daca9`, after Direction's
+  wjf4): translator-client 0.10.0, translator-contract 0.7.0,
+  translator-serving 0.15.1, whose pair launcher waits on its children
+  through `tokio::process`; tokio 1.54.2.
+- **The translator root is held at `6c878ba` (0.14.0), the revision the sub-crates name.**
+  The nexus crates at N, and the translator sub-crates at T, both name the root
+  at `6c878ba`; T takes the one translator in its own workspace by a path patch
+  a consumer cannot repeat (cargo refuses a patch to another revision of the
+  same repository). A graph with the root at `e4daca9` held two translators and did not
+  compile (two `Caller`s). The root's source is the same at `6c878ba`, `e4daca9` and `a889e54`;
+  only the manifests, the lock and the version differ.
+- **harness-nexus-library 1.1.0 (`66a018e`)**, in place of 1.0.2 (`1baa0d9`),
+  and **signal-message-nexus `865d0e4`** (`message` 0.2.0, `loom` 1.3.0), in
+  place of message-nexus `78a777c`, which no crate is taken from any more.
+- datom-codec `f95ddde` and protos `e1d7e96` stay; the lock holds one of each,
+  one signal (18.0.0) and one translator.
+
 ## 1.2.5 — message-nexus `78a777c`
 
 **A revision: nothing on the wire or in the file changes, and a 1.2.4 peer

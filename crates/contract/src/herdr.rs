@@ -21,9 +21,9 @@
 
 use crate::effort::CODEX_EFFORT_CONFIGURATION_KEY;
 use crate::emission::{
-    AgentList_Data, AgentPrompt_Data, AgentStart_Data, Closing_Data, Creating_Data, Emission,
-    Emitted, Listing_Data, Outcome, PaneClose_Data, PaneReport_Data, Pressing_Data, Prompting_Data,
-    Reporting_Data, SendKeys_Data, Starting_Data, WorkspaceCreate_Data,
+    AgentList, AgentPrompt, AgentStart, Closing_Data, Creating_Data, Emission, Emitted,
+    Listing_Data, Outcome, PaneClose, PaneReport, Pressing_Data, Prompting_Data, Reporting_Data,
+    SendKeys, Starting_Data, WorkspaceCreate,
 };
 use crate::signal::{Harness, Herdr, Key, Known, Model, Pane, PaneId, Session, SextupleEffort};
 use datom_codec::Datomizable;
@@ -342,7 +342,7 @@ impl HerdrAgents {
     }
 }
 
-impl Emittable for WorkspaceCreate_Data {
+impl Emittable for WorkspaceCreate {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Creating_Data, Unobserved> {
@@ -367,7 +367,7 @@ impl Emittable for WorkspaceCreate_Data {
     }
 }
 
-impl Emittable for PaneReport_Data {
+impl Emittable for PaneReport {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Reporting_Data, Unobserved> {
@@ -391,7 +391,7 @@ impl Emittable for PaneReport_Data {
     }
 }
 
-impl Emittable for AgentStart_Data {
+impl Emittable for AgentStart {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Starting_Data, Unobserved> {
@@ -427,7 +427,7 @@ impl Emittable for AgentStart_Data {
     }
 }
 
-impl Emittable for AgentPrompt_Data {
+impl Emittable for AgentPrompt {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Prompting_Data, Unobserved> {
@@ -444,7 +444,7 @@ impl Emittable for AgentPrompt_Data {
     }
 }
 
-impl Emittable for SendKeys_Data {
+impl Emittable for SendKeys {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Pressing_Data, Unobserved> {
@@ -462,7 +462,7 @@ impl Emittable for SendKeys_Data {
     }
 }
 
-impl Emittable for PaneClose_Data {
+impl Emittable for PaneClose {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Closing_Data, Unobserved> {
@@ -478,7 +478,7 @@ impl Emittable for PaneClose_Data {
     }
 }
 
-impl Emittable for AgentList_Data {
+impl Emittable for AgentList {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Listing_Data, Unobserved> {

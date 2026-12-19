@@ -1,4 +1,4 @@
-# Capsule Nexus 1.2.5
+# Capsule Nexus 1.3.0
 
 ## One Nexus, one translator
 
@@ -20,9 +20,10 @@ carry is the message contract's, `message::signal::Message.[ Order.Letter
 Question.Letter Verbatim.Letter Paraphrased.Letter Notice.Letter
 Result.Letter ]` with `Letter.{ Sender RequestId String }`, and the
 `ThreadName` is the Loom's library's, `loom::ThreadName.{ Domain Aspect }`:
-both the crates of message-nexus 0.1.0 (`78a777c`), where the Loom's library
-is held until the Loom has a repository. The `Launch` comes from
-harness-nexus-library 1.0.2, the real harness library.
+both the crates of signal-message-nexus (`865d0e4`: `message` 0.2.0 and `loom`
+1.3.0), where the Loom's library is held until the Loom has a repository. The
+`Launch` comes from harness-nexus-library 1.1.0 (`66a018e`), the real harness
+library.
 
 ## The signal comes in nothing wrapped
 
@@ -34,8 +35,10 @@ still asks every Nexus for an `Enveloping` and an `Answered`; the Capsule's
 are the identity (`enveloped` drops the caller and returns the input;
 `answered` is always `Ok`), implemented in `crates/contract` under `herdr`,
 where the generated types are owned. Each socket greets with the digest of
-its contract: the public one with `signal::DIGEST`, the meta one with
-`meta::DIGEST`. The Nexus never reads a caller.
+its contract: the public one with
+`<signal::Input as Greeting>::GREETING`, the meta one with
+`<meta::Input as Greeting>::GREETING`, each composed of its `Input`'s and its
+`Output`'s `Contracted` digests. The Nexus never reads a caller.
 
 ## The Matrix
 

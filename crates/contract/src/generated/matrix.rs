@@ -17,3 +17,13 @@ pub struct Configuration {
     pub herdr: super::signal::Herdr,
     pub latests: super::signal::Latests,
 }
+#[rustfmt::skip]
+impl ::signal::Contracted for Configuration {
+    const CONTRACT_DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
+        ::signal::ContractDigest(6479996135049352441i64),
+        &[
+            <super::signal::Herdr as ::signal::Contracted>::CONTRACT_DIGEST,
+            <super::signal::Latests as ::signal::Contracted>::CONTRACT_DIGEST,
+        ],
+    );
+}

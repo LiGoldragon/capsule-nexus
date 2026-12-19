@@ -5,9 +5,9 @@
 //! `nexus-serving`.
 
 use capsule::emission::{
-    AgentList_Data, AgentPrompt_Data, AgentStart_Data, Closing_Data, Creating_Data, Emission,
-    Listing_Data, Outcome, PaneClose_Data, PaneReport_Data, Pressing_Data, Prompting_Data,
-    Reporting_Data, SendKeys_Data, Starting_Data, WorkspaceCreate_Data,
+    AgentList, AgentPrompt, AgentStart, Closing_Data, Creating_Data, Emission, Listing_Data,
+    Outcome, PaneClose, PaneReport, Pressing_Data, Prompting_Data, Reporting_Data, SendKeys,
+    Starting_Data, WorkspaceCreate,
 };
 use capsule::matrix::Configuration;
 use capsule::meta::Set;
@@ -189,7 +189,7 @@ impl<Carrying: Emitter> Capsule<Carrying> {
     /// the close's own outcome is, and answers as it was going to. It closes
     /// through the herdr that made the pane.
     fn abandoned(&self, herdr: &Herdr, pane: &Pane, answer: Output) -> Output {
-        let _ = self.held.emitter.emit(Emission::PaneClose(PaneClose_Data {
+        let _ = self.held.emitter.emit(Emission::PaneClose(PaneClose {
             herdr: herdr.clone(),
             pane: pane.clone(),
         }));
@@ -224,7 +224,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
             return Err(Output::Unlaunchable);
         };
         let herdr = self.herdr();
-        let pane = match self.emitted(Emission::WorkspaceCreate(WorkspaceCreate_Data {
+        let pane = match self.emitted(Emission::WorkspaceCreate(WorkspaceCreate {
             herdr: herdr.clone(),
             session: start.session.clone(),
             directory: start.directory.clone(),
@@ -235,7 +235,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
         };
         // From here a pane exists: whatever refuses or goes unobserved, the
         // Start leaves no pane behind.
-        match self.emitted(Emission::PaneReport(PaneReport_Data {
+        match self.emitted(Emission::PaneReport(PaneReport {
             herdr: herdr.clone(),
             pane: pane.clone(),
             thread_name: start.thread_name.clone(),
@@ -246,7 +246,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
             }
             Err(output) => return Err(self.abandoned(&herdr, &pane, output)),
         }
-        match self.emitted(Emission::AgentStart(AgentStart_Data {
+        match self.emitted(Emission::AgentStart(AgentStart {
             herdr: herdr.clone(),
             pane: pane.clone(),
             harness: start.harness.clone(),
@@ -263,7 +263,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     }
 
     fn prompt(&self, prompt: &Prompt_Data) -> Result<(), Output> {
-        match self.emitted(Emission::AgentPrompt(AgentPrompt_Data {
+        match self.emitted(Emission::AgentPrompt(AgentPrompt {
             herdr: self.herdr(),
             pane: prompt.pane.clone(),
             message: prompt.message.clone(),
@@ -274,7 +274,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     }
 
     fn press(&self, press: &Press_Data) -> Result<(), Output> {
-        match self.emitted(Emission::SendKeys(SendKeys_Data {
+        match self.emitted(Emission::SendKeys(SendKeys {
             herdr: self.herdr(),
             pane: press.pane.clone(),
             key_vector: press.key_vector.clone(),
@@ -285,7 +285,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     }
 
     fn close(&self, pane: &Pane) -> Result<(), Output> {
-        match self.emitted(Emission::PaneClose(PaneClose_Data {
+        match self.emitted(Emission::PaneClose(PaneClose {
             herdr: self.herdr(),
             pane: pane.clone(),
         }))? {
@@ -297,7 +297,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     /// Herdr is the master of the panes: the answer is what its translator
     /// lists, as it is.
     fn list(&self, session: &Session) -> Result<Vec<Known>, Output> {
-        match self.emitted(Emission::AgentList(AgentList_Data {
+        match self.emitted(Emission::AgentList(AgentList {
             herdr: self.herdr(),
             session: session.clone(),
         }))? {

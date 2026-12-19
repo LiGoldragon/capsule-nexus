@@ -1,6 +1,6 @@
 # capsule-nexus
 
-The Capsule Nexus 1.2.5: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.3.0: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
 from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.5.0;
 nothing of 0.12 is kept but the shared serving.
@@ -19,9 +19,9 @@ capsule-meta 'Configure.Latest.{ Astra.Medium gpt-6.4-astra }'
 
 | Crate | What it holds |
 |---|---|
-| (dependency) | `message`: message-nexus 0.1.0 (`78a777c`), the message contract, whose `Message.[ Order.Letter Question.Letter Verbatim.Letter Paraphrased.Letter Notice.Letter Result.Letter ]`, `Letter.{ Sender RequestId String }`, the contract carries |
-| (dependency) | `harness`: harness-nexus-library 1.0.2, the real harness library, whose `Launch.[ Begin.SessionId Resume.SessionId ]` the contract carries |
-| (dependency) | `loom`: the Loom's library, `ThreadName.{ Domain Aspect }`, held in message-nexus (`78a777c`) until the Loom has a repository |
+| (dependency) | `message`: `message` 0.2.0, from signal-message-nexus (`865d0e4`), the message contract, whose `Message.[ Order.Letter Question.Letter Verbatim.Letter Paraphrased.Letter Notice.Letter Result.Letter ]`, `Letter.{ Sender RequestId String }`, the contract carries |
+| (dependency) | `harness`: harness-nexus-library 1.1.0 (`66a018e`), the real harness library, whose `Launch.[ Begin.SessionId Resume.SessionId ]` the contract carries |
+| (dependency) | `loom` 1.3.0: the Loom's library, `ThreadName.{ Domain Aspect }`, held in signal-message-nexus (`865d0e4`) until the Loom has a repository |
 | `crates/contract` | `capsule-contract` (lib `capsule`): the public `signal`, the `meta` signal, the `matrix` and the `emission`, each generated whole from its Ethos, and each call itself; under `herdr`, every word herdr is called by and the translator's identity envelope for the signal (nothing wrapped) |
 | `crates/wire` | the Nexus's name and sockets, the configuration file's name and its reading and writing |
 | `crates/daemon` | the Nexus: the Matrix (the Configuration alone) behind a mutex, answered over the two sockets, every effect an emission |
