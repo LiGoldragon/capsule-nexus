@@ -1,8 +1,8 @@
 # capsule-nexus
 
-The Capsule Nexus 1.1.2: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.2.0: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
-from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.4.0;
+from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.5.0;
 nothing of 0.12 is kept but the shared serving.
 
 ```sh
@@ -12,7 +12,7 @@ capsule 'Press.{ { main 3 } [ Escape ] }'
 capsule 'List.main'
 capsule 'Close.{ main 3 }'
 capsule-meta 'Configure.Herdr.{ /example/bin/herdr 60000 }'
-capsule-meta 'Configure.Latest.Astra.gpt-6.4-astra'
+capsule-meta 'Configure.Latest.{ Astra.Medium gpt-6.4-astra }'
 ```
 
 ## The workspace
@@ -41,15 +41,16 @@ pair:
 
 ```sh
 capsule-configuration "$state/capsule-configuration.signal" \
-  '{ { /path/to/herdr 60000 } [ Fable.claude-fable-5-2 Opus.claude-opus-5-5
-      Sonnet.claude-sonnet-5-5 Haiku.claude-haiku-5-5 Astra.gpt-6.3-astra
-      Sol.gpt-6.2-sol Luna.gpt-6-luna Terra.gpt-6.1-terra ] }'
+  '{ { /path/to/herdr 60000 } [ { Fable.ExtraHigh claude-fable-5-2 }
+      { Opus.High claude-opus-5-5 } { Astra.Medium gpt-6.3-astra } ] }'
 capsule-pair '{ main <runtime> <state> }'
 ```
 
 The first field is the herdr program and the milliseconds a call of it may
-take, and the list holds the `Latest` of every model: the Nexus does not
-start with a model lacking its own. A `Configure` on the meta socket writes
+take, and the list holds the `Latest`s the Nexus is to know, each a `Model`
+and its id, looked up by the model's variant alone (its effort is not read).
+The Nexus starts with whatever `Latest`s the file holds; a Start whose model
+has none is answered `Unlaunchable` before any emission. A `Configure` on the meta socket writes
 the changed configuration to the file, whole, and only then changes the
 Nexus; a configuration that cannot be written is answered `Unconfigured` and
 changes nothing.

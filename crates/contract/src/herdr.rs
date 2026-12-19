@@ -30,13 +30,12 @@ use crate::signal::{
 use datom_codec::Datomizable;
 use harness::Launch;
 use loom::ThreadName;
-use nexus::Unobserved;
+use nexus::{Rejection, Unobserved};
 use protos::{Compactable, Protosizable};
 use serde::Deserialize;
 use shared_translator::{decode, encode};
 use translator_contract::{
-    Argument, Arguments, Bounds, Emittable, OutputLimit, ProcessCall, Program, StandardInput,
-    Timeout,
+    Argument, Arguments, Emittable, ProcessCall, Program, StandardInput, Timeout,
 };
 use translator_serving::{Budgeting, ValidTextBudget};
 
@@ -62,9 +61,9 @@ enum Ending {
 }
 
 impl Call<'_> {
-    /// The call, as a process call within the herdr's Milliseconds. herdr's
-    /// output is not bounded, as no setting gives a limit: it is the largest
-    /// there is.
+    /// The call, as a process call within the herdr's Milliseconds; what
+    /// herdr returns is read to signal's own maximum, and a return that
+    /// outgrows it is `Unanswered` (vision nexus 1.4.0).
     fn process_call(&self) -> ProcessCall {
         let words = ["--session", self.session.0.as_str()]
             .into_iter()
@@ -74,10 +73,7 @@ impl Call<'_> {
             program: Program(self.herdr.program.0.clone()),
             arguments: Arguments(words.map(Argument).collect()),
             standard_input: StandardInput::Null,
-            bounds: Bounds {
-                timeout: Timeout(self.herdr.milliseconds.0),
-                output_limit: OutputLimit(i64::MAX),
-            },
+            timeout: Timeout(self.herdr.milliseconds.0),
         }
     }
 
@@ -296,23 +292,19 @@ fn model_of_name(harness: &Harness, name: &str) -> Option<Model> {
 }
 
 /// The words a Launch adds to the harness's own command line, after the
-/// model and its effort: what each harness takes to begin or resume a
-/// session.
-fn launch_words(harness: &Harness, launch: &Launch) -> Vec<String> {
-    match (harness, launch) {
-        (Harness::Claude, Launch::Begin(session)) => {
-            vec!["--session-id".to_owned(), session.0.clone()]
-        }
-        (Harness::Claude, Launch::Resume(session)) => {
+/// model and its effort; none for a launch the harness does not take
+/// ([`Harness::takes`]). Only Claude takes `Begin`, so its words are Claude's.
+fn launch_words(harness: &Harness, launch: &Launch) -> Option<Vec<String>> {
+    if !harness.takes(launch) {
+        return None;
+    }
+    Some(match (launch, harness) {
+        (Launch::Begin(session), _) => vec!["--session-id".to_owned(), session.0.clone()],
+        (Launch::Resume(session), Harness::Claude) => {
             vec!["--resume".to_owned(), session.0.clone()]
         }
-        (Harness::Codex, Launch::Resume(session)) => {
-            vec!["resume".to_owned(), session.0.clone()]
-        }
-        // Codex takes no id to begin a session: the Nexus answers such a
-        // Start Unlaunchable and never emits it.
-        (Harness::Codex, Launch::Begin(_)) => Vec::new(),
-    }
+        (Launch::Resume(session), Harness::Codex) => vec!["resume".to_owned(), session.0.clone()],
+    })
 }
 
 /// What herdr answers a call with: its result.
@@ -476,7 +468,10 @@ impl Emittable for AgentStart_Data {
         ]);
         words.extend(self.harness.effort_words(&self.model.effort()));
         if let Some(launch) = &self.launch_option {
-            words.extend(launch_words(&self.harness, launch));
+            // A launch the harness does not take is refused before the call.
+            let launched = launch_words(&self.harness, launch)
+                .ok_or(Unobserved::Rejected(Rejection::Unadmitted))?;
+            words.extend(launched);
         }
         let call = Call {
             herdr: &self.herdr,

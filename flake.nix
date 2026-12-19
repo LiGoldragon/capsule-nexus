@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus 1.1.2 — the Nexus that holds the Matrix and its translator that holds herdr";
+  description = "Capsule Nexus 1.2.0 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -66,23 +66,13 @@
       );
       workspace = base.lib.workspaceOutputs {
         inherit cargoNix;
-        # The tests live in capsule-nexus-tests. What is checked here is that
-        # every member compiles and passes clippy under every feature it has,
-        # as the base's own lint build of it.
+        # The tests live in capsule-nexus-tests. Each member's check is the
+        # base's lint build of it under every feature it has.
         memberChecks =
-          { pkgs, workspace, check, ... }:
+          { workspace, check, ... }:
           lib.mapAttrs (
             name: member:
-            let
-              packageId = member.packageId;
-              features = lib.attrNames (workspace.internal.crates.${packageId}.features or { });
-              # The base's own test build, so its dependencies are the base's derivations.
-              tests = (check name features).tests;
-            in
-            pkgs.runCommand "check-${name}" { passthru = { inherit tests; }; } ''
-              test -d ${tests}
-              touch $out
-            ''
+            check name (lib.attrNames (workspace.internal.crates.${member.packageId}.features or { }))
           ) workspace.workspaceMembers;
         extraChecks =
           { pkgs, workspace, toolchain, doc, ... }:

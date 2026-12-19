@@ -12,12 +12,10 @@ use capsule::emission::{
 use capsule::matrix::Configuration;
 use capsule::meta::Set;
 use capsule::signal::{
-    Harness, Herdr, Known, ModelId, Output, Pane, Press_Data, Prompt_Data, Session, Start_Data,
+    Herdr, Known, ModelId, Output, Pane, Press_Data, Prompt_Data, Session, Start_Data,
 };
-use capsule::CompleteConfiguration;
 use capsule_nexus_wire::configuration::ConfigurationFile;
 use capsule_nexus_wire::{CapsuleNexus, ValidAdmission};
-use harness::Launch;
 use nexus_serving::{
     EmissionLane, Emitting, MetaAnswering, PeerAdmitting, PublicServing, Reply,
     SubscriptionClosing, TransportBounded, Unobserved,
@@ -90,7 +88,7 @@ impl Emitter for TranslatorLane {
 /// What the Nexus holds: the configuration it was started with, as it has
 /// been changed since, and nothing else. Herdr is the master of the panes.
 struct Matrix {
-    configuration: CompleteConfiguration,
+    configuration: Configuration,
 }
 
 struct Held<Carrying> {
@@ -143,7 +141,7 @@ observed! {
 
 impl<Carrying: Emitter> Capsule<Carrying> {
     pub fn new(
-        configuration: CompleteConfiguration,
+        configuration: Configuration,
         configuration_file: ConfigurationFile,
         emitter: Carrying,
         admission: ValidAdmission,
@@ -165,7 +163,7 @@ impl<Carrying: Emitter> Capsule<Carrying> {
 
     /// The configuration the Nexus holds now.
     pub fn configuration(&self) -> Configuration {
-        self.matrix().configuration.configuration()
+        self.matrix().configuration.clone()
     }
 
     fn matrix(&self) -> MutexGuard<'_, Matrix> {
@@ -176,11 +174,11 @@ impl<Carrying: Emitter> Capsule<Carrying> {
     }
 
     fn herdr(&self) -> Herdr {
-        self.matrix().configuration.herdr().clone()
+        self.matrix().configuration.herdr.clone()
     }
 
-    fn model_id(&self, model: &capsule::signal::Model) -> ModelId {
-        self.matrix().configuration.model_id(model).clone()
+    fn model_id(&self, model: &capsule::signal::Model) -> Option<ModelId> {
+        self.matrix().configuration.model_id(model).cloned()
     }
 
     /// A Start that stops after its pane was made closes the pane, whatever
@@ -210,12 +208,17 @@ impl<Carrying: Emitter> Capsule<Carrying> {
 /// refusal is its answer.
 impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     fn start(&self, start: &Start_Data) -> Result<Pane, Output> {
-        // Codex takes no id to begin a session: it makes its own. A Start
-        // that names one for it is refused before any emission.
-        if let (Harness::Codex, Some(Launch::Begin(_))) = (&start.harness, &start.launch_option) {
-            return Err(Output::Unlaunchable);
+        // A Start whose harness does not take its launch is refused before
+        // any emission.
+        if let Some(launch) = &start.launch_option {
+            if !start.harness.takes(launch) {
+                return Err(Output::Unlaunchable);
+            }
         }
-        let model_id = self.model_id(&start.model);
+        // A model with no Latest has no id to start with.
+        let Some(model_id) = self.model_id(&start.model) else {
+            return Err(Output::Unlaunchable);
+        };
         let herdr = self.herdr();
         let pane = match self.emitted(Emission::WorkspaceCreate(WorkspaceCreate_Data {
             herdr: herdr.clone(),

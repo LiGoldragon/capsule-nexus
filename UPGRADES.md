@@ -1,5 +1,42 @@
 # Upgrades
 
+## 1.2.0 — from Notion capsule-nexus 1.5.0
+
+**Move all peers together; a 1.1 peer does not greet, and a 1.1 configuration
+file is not read.** The signal's contract and the Matrix change, and every
+member is 1.2.0. No 1.1 store is deployed (the 1.1 line ran only in live
+proofs), so nothing converts the old file: write a new one with
+`capsule-configuration`.
+
+- **`Latest` is `{ Model ModelId }`**, in place of eight variants paired with
+  the eight of `Model`. The models are listed once, in `Model`.
+  `EVERY_MODEL`, `Model::is_latest`, `Latest::model_id`'s eight arms and the
+  completeness check are gone, with `CompleteConfiguration` and the wire's
+  `Incomplete`: the Nexus holds the `Configuration` itself. A Latest is looked
+  up by the model's variant alone, its effort not read; `Configure.Latest`
+  replaces the Latest of that variant (the others retained, the new one
+  pushed). Example: `Configure.Latest.{ Astra.Medium gpt-6.4-astra }`.
+- **`Unlaunchable` for a model with no Latest.** The Nexus starts from the
+  file with its Herdr and whatever Latests it holds (no file, no start); a
+  Start whose model has no Latest is answered `Unlaunchable` before any
+  emission.
+- **One place for Codex's `Begin` (N5).** `Harness::takes` says that Codex
+  takes no id to begin; the Nexus's Start refuses through it, and the
+  translator's `launch_words` yields no words for a launch the harness does
+  not take, so an AgentStart that carries one answers
+  `Rejected(Unadmitted)`. The daemon's unused harness dependency is removed.
+- **translator-contract 0.6.0, translator-serving 0.14.0 (translator
+  `1c5c8f1`).** herdr's `ProcessCall` carries a `Timeout` and no
+  Bounds or OutputLimit sentinel: a return is read to signal's own maximum,
+  and one that outgrows it is `Unanswered`. shared-translator stays at
+  `ec49803`.
+- **`memberChecks` says directly (N6):** each member's check is the base's
+  lint build under every feature it has.
+- **Greetings.** The public socket greets with `3492370245616432822` and the
+  meta socket with `4982095968807819833`. The 1.1.1 greetings
+  (`4665067373384797199`, `-5079629120090245485`) are refused with the new
+  digest.
+
 ## 1.1.2 — the tests live in capsule-nexus-tests
 
 **Nothing changes on the wire or in a running Nexus; every member is 1.1.2.**

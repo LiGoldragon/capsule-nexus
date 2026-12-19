@@ -40,14 +40,6 @@ Signal
     Luna.QuintupleEffort
     Terra.SextupleEffort ]
   ModelId.String
-  Latest.[
-    Fable.ModelId
-    Opus.ModelId
-    Sonnet.ModelId
-    Haiku.ModelId
-    Astra.ModelId
-    Sol.ModelId
-    Luna.ModelId
-    Terra.ModelId ]
+  Latest.{ Model ModelId }
   Key.[ Escape Enter Tab Up Down ControlC ]
   Known.{ Pane Harness Option<ThreadName> Option<Model> } ]

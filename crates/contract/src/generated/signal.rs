@@ -183,15 +183,9 @@ impl datom_codec::Keying for ModelId {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub enum Latest {
-    Fable(ModelId),
-    Opus(ModelId),
-    Sonnet(ModelId),
-    Haiku(ModelId),
-    Astra(ModelId),
-    Sol(ModelId),
-    Luna(ModelId),
-    Terra(ModelId),
+pub struct Latest {
+    pub model: Model,
+    pub model_id: ModelId,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -330,7 +324,7 @@ impl Answerable for Input {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(5043139078374176710i64),
+    ::signal::ContractDigest(-663980972862077864i64),
     &[::nexus::DIGEST, ::message::signal::DIGEST, ::harness::DIGEST, ::loom::DIGEST],
 );
 #[rustfmt::skip]

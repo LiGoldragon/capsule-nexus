@@ -1,4 +1,4 @@
-# Capsule Nexus 1.1.2
+# Capsule Nexus 1.2.0
 
 ## One Nexus, one translator
 
@@ -36,8 +36,8 @@ its contract: the public one with `signal::DIGEST`, the meta one with
 ## The Matrix
 
 One value behind a mutex: the `Configuration` (the `Herdr`, a program and the
-milliseconds a call of it may take, and one `Latest` model id for each
-`Model`), and nothing else. Herdr is the master of the
+milliseconds a call of it may take, and the `Latest`s it holds, each a `Model`
+and its id), and nothing else. Herdr is the master of the
 panes: the Nexus holds none. A `List` answers what the translator's `Listing`
 holds, as it is; the model of each agent is read back from the name herdr
 knows it by (below). A `Close` touches no Matrix.
@@ -68,7 +68,9 @@ characters. The same effort word goes on the harness's command line after
 `--model <id>`: `--effort <word>` for Claude, `-c model_reasoning_effort=<word>`
 for Codex; the Launch follows: for Claude, `Begin` is `--session-id <id>` and
 `Resume` is `--resume <id>`; for Codex, `Resume` is `resume <id>` and `Begin`
-writes nothing, as Codex takes no id to begin. The thread's name is given to
+writes nothing, as Codex takes no id to begin: `Harness::takes` is the one
+place that says so, and a Start it refuses is `Unlaunchable`, before any
+emission. The thread's name is given to
 herdr written as its datom on one line (`{ Capsule Spiritual.Design }`), as
 `--label` of the workspace and `--display-agent` of the pane's metadata.
 
@@ -80,10 +82,12 @@ socket's are; no meta setting holds them, and no stream is carried, so State
 and Change are `Infallible`. Nobody is kept out of the public socket.
 
 The one setting on the meta socket is `Configure`: `Herdr` or `Latest` (a new
-`Latest` replaces the old of its model: the others are retained and the new
-one is pushed). The Nexus reads `capsule-configuration.signal` in its place's
+`Latest` replaces the old of its model's variant: the others are retained and
+the new one is pushed). A `Latest` is looked up by the variant of its model
+alone, its effort not read. The Nexus reads `capsule-configuration.signal` in its place's
 state directory once, at start, before it binds, and exits non-zero without
-it or with a model lacking its `Latest`, reading nothing from the
+it, and starts with whatever `Latest`s it holds; a Start whose model has none
+is answered `Unlaunchable` before any emission, reading nothing from the
 environment. A `Configure` writes the changed configuration whole first,
 beside the file and then renamed, and only then changes the Matrix,
 answering `Configured`. If the file cannot be written nothing changes and the
@@ -96,8 +100,9 @@ translator serving. Under `herdr` the contract implements `Emittable` for each
 emission and for the `Emission` enum: one herdr call each, `<Herdr> --session
 <session> <verb…>`, made as a `translator_contract::ProcessCall` and emitted.
 The call is bounded by the `Herdr`'s milliseconds: a herdr that outlasts them
-is killed and the emission is `Unobserved.Unanswered`. herdr's output is not
-bounded, because no setting gives a limit (the largest value is used). Herdr's
+is killed and the emission is `Unobserved.Unanswered`. No limit is set on
+herdr's output: a return is read to signal's own maximum (translator-contract
+0.6.0), and one that outgrows it is `Unobserved.Unanswered`. Herdr's
 reply is read into types of the contract's herdr module (`HerdrAgents`, and
 the workspace's root pane), turned into the outcome and dropped.
 
