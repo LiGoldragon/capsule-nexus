@@ -12,7 +12,7 @@ meta socket with `-1905296531735238087`, as in 1.3.0.
   0.15.2 changes a doc and a test only. The translator root stays at
   `6c878ba`, the revision the sub-crates name.
 
-## 1.3.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator 0.14.1
+## 1.3.0 — the repin of 82n3: Ethos Zero 52.0.1, Signal 18, Nexus 0.18, Translator sub-crates `a889e54` (root 0.14.0 `6c878ba`)
 
 **Move all peers together; a 1.2.5 peer does not greet.** The public socket
 greets with `1933157206963538476` and the meta socket with
