@@ -1,0 +1,8 @@
+Library
+[]
+[ Domain.String                                         ; a stand-in for the Loom's, Notion loom 0.3.0 (proposed)
+  Faculty.String
+  Aspect.[ Spiritual.Faculty Psychic.Faculty Somatic.Faculty ]
+  ThreadName.{ Domain Aspect } ]
+[]
+[]

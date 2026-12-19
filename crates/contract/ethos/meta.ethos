@@ -1,5 +1,6 @@
 Signal
 [ signal:[ Herdr Latest ] ]
 [ Configure.Set ]
-[ Configured.Set ]
+[ Configured.Set
+  Unconfigured ]
 [ Set.[ Herdr Latest ] ]

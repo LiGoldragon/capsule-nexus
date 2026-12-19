@@ -2,8 +2,9 @@
 //!
 //! `capsule-configuration <file> '<Configuration datom>'`, for example
 //! `capsule-configuration ~/.local/state/nexus/main/capsule-configuration.signal
-//! '{ /path/to/herdr [ { Fable claude-fable-5-2 } … { Terra gpt-6.1-terra } ] }'`,
-//! one Latest for every Model. The file is written whole, beside itself and
+//! '{ { /path/to/herdr 60000 } [ Fable.claude-fable-5-2 … Terra.gpt-6.1-terra ] }'`,
+//! the herdr program and the milliseconds a call of it may take, and one
+//! Latest for every Model. The file is written whole, beside itself and
 //! then renamed over it.
 use capsule::matrix::Configuration;
 use capsule_nexus_wire::configuration::ConfigurationFile;

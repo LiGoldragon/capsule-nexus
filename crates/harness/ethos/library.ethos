@@ -1,6 +1,0 @@
-Library
-[]
-[ SessionId.String                                      ; a stand-in for the harness library's, vision harness-nexus 1.1.0
-  Launch.[ Begin.SessionId Resume.SessionId ] ]
-[]
-[]

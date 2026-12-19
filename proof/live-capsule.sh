@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# The live proof of the Capsule Nexus 1.0.2, on a Herdr of its own.
+# The live proof of the Capsule Nexus 1.1.0, on a Herdr of its own.
 #
-#   proof/live-capsule.sh <package-dir> <herdr-path> <directory> [<harness> <model>]
+#   proof/live-capsule.sh <package-dir> <herdr-path> <directory> [<harness> <model.effort>]
 #
 # <package-dir> is the built package (`nix build .#default`): its bin/ holds
 # capsule, capsule-meta, capsule-pair and capsule-configuration. <herdr-path>
 # is the herdr the Nexus is configured with and the one this script runs.
-# <directory> is where the agent works. <harness> and <model> are the Start's
-# (Claude and Haiku when not given). A Start herdr refuses closes its pane,
-# so nothing is pressed to get past a dialog.
+# <directory> is where the agent works. <harness> and <model.effort> are the
+# Start's (Claude and Haiku.Low when not given). A Start herdr refuses closes
+# its pane, so nothing is pressed to get past a dialog. A herdr call may take
+# CAPSULE_HERDR_MILLISECONDS (60000 when not given).
 #
 # This starts a real agent in a pane and prompts it once, a billed turn. It never names the session `default` and never touches another
 # session: the session is four random lowercase letters, a name no existing
@@ -22,7 +23,8 @@ package=${1:?usage: live-capsule.sh <package-dir> <herdr-path> <directory>}
 herdr=${2:?herdr path}
 directory=${3:?directory}
 harness=${4:-Claude}
-model=${5:-Haiku}
+model=${5:-Haiku.Low}
+milliseconds=${CAPSULE_HERDR_MILLISECONDS:-60000}
 
 base=$(mktemp -d)
 export XDG_RUNTIME_DIR=$base/run
@@ -86,21 +88,28 @@ for _ in $(seq 1 100); do
 done
 server_running || { echo "the herdr server did not start" >&2; cat "$base/herdr.log" >&2; exit 1; }
 
-# The Nexus, from its configuration file.
+# The Nexus, from its configuration file. The id of each Model is written
+# here once; the one this run starts is read from what is written.
+model_ids=(
+  Fable=claude-fable-5-2
+  Opus=claude-opus-5-5
+  Sonnet=claude-sonnet-5-5
+  Haiku=claude-haiku-5-5
+  Astra=gpt-6.3-astra
+  Sol=gpt-6.2-sol
+  Luna=gpt-6-luna
+  Terra=gpt-6.1-terra
+)
+latest=
+model_head=${model%%.*}
+model_id=
+for model_pair in "${model_ids[@]}"; do
+  latest+=" ${model_pair%%=*}.${model_pair#*=}"
+  [[ ${model_pair%%=*} != "$model_head" ]] || model_id=${model_pair#*=}
+done
+[[ -n $model_id ]] || { echo "unknown model: $model" >&2; exit 1; }
 "$package/bin/capsule-configuration" "$state_place/capsule-configuration.signal" \
-  "{ $herdr [ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ] }"
-# The id of the Model this run starts: the Latest the first meta call sets.
-case $model in
-  Fable) model_id=claude-fable-5-2 ;;
-  Opus) model_id=claude-opus-5-5 ;;
-  Sonnet) model_id=claude-sonnet-5-5 ;;
-  Haiku) model_id=claude-haiku-5-5 ;;
-  Astra) model_id=gpt-6.3-astra ;;
-  Sol) model_id=gpt-6.2-sol ;;
-  Luna) model_id=gpt-6-luna ;;
-  Terra) model_id=gpt-6.1-terra ;;
-  *) echo "unknown model: $model" >&2; exit 1 ;;
-esac
+  "{ { $herdr $milliseconds } [$latest ] }"
 place="{ $session $runtime_place $state_place }"
 "$package/bin/capsule-pair" "$place" >"$base/pair.log" 2>&1 &
 pair_pid=$!
@@ -111,7 +120,7 @@ for _ in $(seq 1 200); do
 done
 [[ -S $runtime_place/capsule.sock ]] || { cat "$base/pair.log" >&2; exit 1; }
 
-ask capsule-meta "Configure.Latest.{ $model $model_id }"
+ask capsule-meta "Configure.Latest.$model_head.$model_id"
 agent_status() {
   "$herdr" --session "$session" agent list | python3 -c '
 import json, sys
@@ -122,7 +131,7 @@ for agent in json.load(sys.stdin)["result"]["agents"]:
         break
 ' "$pane_id"
 }
-ask capsule "Start.{ $session «{ Test Capsule }» $harness $model $directory None }"
+ask capsule "Start.{ $session { Test Spiritual.Capsule } $harness $model $directory None }"
 if [[ $reply == Started.* ]]; then
   pane=${reply#Started.}
   # The pane is `{ <session> <id> }`; herdr knows it by its id.

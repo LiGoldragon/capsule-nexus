@@ -93,35 +93,40 @@ mod tests {
         );
     }
 
-    /// The public contract covers the stand-in message and harness
-    /// contracts and the Nexus's, and the meta contract covers the public one, so a change
-    /// in any of them changes the greeting.
+    /// The public contract covers the stand-in message and Loom contracts, the
+    /// harness library and the Nexus's, and the meta contract covers the public
+    /// one, so a change in any of them changes the greeting.
     #[test]
     fn the_contracts_cover_what_they_import() {
         assert_eq!(
             capsule::signal::DIGEST,
             Handshake::composed(
-                ContractDigest(5_067_382_532_377_267_407),
-                &[nexus::DIGEST, message::signal::DIGEST, harness::DIGEST],
+                ContractDigest(5_043_139_078_374_176_710),
+                &[
+                    nexus::DIGEST,
+                    message::signal::DIGEST,
+                    harness::DIGEST,
+                    loom::DIGEST,
+                ],
             ),
         );
         assert_eq!(
             capsule::meta::DIGEST,
             Handshake::composed(
-                ContractDigest(-5_070_290_454_410_506_831),
+                ContractDigest(-5_931_411_499_486_824_252),
                 &[capsule::signal::DIGEST],
             ),
         );
     }
 
-    /// These two values identify the 1.0.1 wire to outside clients.
+    /// These two values identify the 1.1.0 wire to outside clients.
     #[test]
     fn both_sockets_greet_the_release_peer() {
         let public = Handshake {
-            contract_digest: ContractDigest(-51_456_225_404_318_977),
+            contract_digest: ContractDigest(-4_786_689_020_765_508_702),
         };
         let meta = Handshake {
-            contract_digest: ContractDigest(2_503_255_465_091_722_664),
+            contract_digest: ContractDigest(-5_702_562_799_808_329_670),
         };
         assert_eq!(
             public_call::Input::receipt(&public),
@@ -133,13 +138,14 @@ mod tests {
         );
     }
 
-    /// Peers on 0.12.8 and on 1.0.0 greeted with their own digests. The new
-    /// receiver returns its own digest to each of them.
+    /// Peers on 0.12.8, on 1.0.0 and on 1.0.1 and 1.0.2 greeted with their own
+    /// digests. The new receiver returns its own digest to each of them.
     #[test]
     fn both_sockets_refuse_the_predecessors_with_the_current_digest() {
         for (old_public, old_meta) in [
             (3_954_104_776_897_008_619, -4_411_439_462_134_814_759),
             (3_670_452_718_644_902_924, 3_604_744_331_957_054_185),
+            (-51_456_225_404_318_977, 2_503_255_465_091_722_664),
         ] {
             let old_public = Handshake {
                 contract_digest: ContractDigest(old_public),
@@ -207,8 +213,11 @@ mod tests {
     #[test]
     fn a_meta_input_is_enveloped_whole_and_its_answer_read_back() {
         use capsule::meta::{Input, Output, Set};
-        use capsule::signal::Herdr;
-        let set = Set::Herdr(Herdr("/example/bin/herdr".into()));
+        use capsule::signal::{Herdr, Milliseconds, Program};
+        let set = Set::Herdr(Herdr {
+            program: Program("/example/bin/herdr".into()),
+            milliseconds: Milliseconds(120_000),
+        });
         let meta_call::Input::Call(call) =
             meta_call::Input::enveloped(caller(), Input::Configure(set.clone()));
         assert_eq!(call.caller, caller());

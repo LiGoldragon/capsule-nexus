@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus 1.0.2 — the Nexus that holds the Matrix and its translator that holds herdr";
+  description = "Capsule Nexus 1.1.0 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -55,7 +55,7 @@
               70000 8388608 25 1048576 64
           '';
           default = pkgs.symlinkJoin {
-            name = "capsule-nexus-v0";
+            name = "capsule-nexus";
             paths = [ daemon translator cli pair ];
           };
         in
@@ -106,8 +106,8 @@
               message = [
                 { declaration = ./crates/message/ethos/signal.ethos; committed = ./crates/message/src/generated/signal.rs; }
               ];
-              harness = [
-                { declaration = ./crates/harness/ethos/library.ethos; committed = ./crates/harness/src/generated/library.rs; }
+              loom = [
+                { declaration = ./crates/loom/ethos/library.ethos; committed = ./crates/loom/src/generated/library.rs; }
               ];
               contract = [
                 { declaration = ./crates/contract/ethos/signal.ethos; committed = ./crates/contract/src/generated/signal.rs; }

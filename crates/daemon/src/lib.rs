@@ -12,11 +12,12 @@ use capsule::emission::{
 use capsule::matrix::Configuration;
 use capsule::meta::Set;
 use capsule::signal::{
-    Herdr, Known, ModelId, Output, Pane, Press_Data, Prompt_Data, Session, Start_Data,
+    Harness, Herdr, Known, ModelId, Output, Pane, Press_Data, Prompt_Data, Session, Start_Data,
 };
 use capsule::CompleteConfiguration;
 use capsule_nexus_wire::configuration::ConfigurationFile;
 use capsule_nexus_wire::{public_call, public_payload, CapsuleNexus, ValidAdmission};
+use harness::Launch;
 use nexus_serving::{
     EmissionLane, Emitting, MetaAnswering, PeerAdmitting, PublicServing, Reply,
     SubscriptionClosing, TransportBounded, Unobserved,
@@ -175,15 +176,11 @@ impl<Carrying: Emitter> Capsule<Carrying> {
     }
 
     fn herdr(&self) -> Herdr {
-        self.matrix().configuration.herdr.clone()
+        self.matrix().configuration.herdr().clone()
     }
 
     fn model_id(&self, model: &capsule::signal::Model) -> ModelId {
-        self.matrix()
-            .configuration
-            .model_ids
-            .model_id(model)
-            .clone()
+        self.matrix().configuration.model_id(model).clone()
     }
 
     /// A Start that stops after its pane was made closes the pane, whatever
@@ -213,13 +210,18 @@ impl<Carrying: Emitter> Capsule<Carrying> {
 /// refusal is its answer.
 impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     fn start(&self, start: &Start_Data) -> Result<Pane, Output> {
+        // Codex takes no id to begin a session: it makes its own. A Start
+        // that names one for it is refused before any emission.
+        if let (Harness::Codex, Some(Launch::Begin(_))) = (&start.harness, &start.launch_option) {
+            return Err(Output::Unlaunchable);
+        }
         let model_id = self.model_id(&start.model);
         let herdr = self.herdr();
         let pane = match self.emitted(Emission::WorkspaceCreate(WorkspaceCreate_Data {
             herdr: herdr.clone(),
             session: start.session.clone(),
             directory: start.directory.clone(),
-            label: start.label.clone(),
+            thread_name: start.thread_name.clone(),
         }))? {
             Creating_Data::Created(pane) => pane,
             Creating_Data::Uncreated(status) => return Err(Output::Unstarted(status)),
@@ -229,7 +231,7 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
         match self.emitted(Emission::PaneReport(PaneReport_Data {
             herdr: herdr.clone(),
             pane: pane.clone(),
-            label: start.label.clone(),
+            thread_name: start.thread_name.clone(),
         })) {
             Ok(Reporting_Data::Reported) => {}
             Ok(Reporting_Data::Unreported(status)) => {
@@ -298,18 +300,21 @@ impl<Carrying: Emitter> capsule::signal::Answering for Capsule<Carrying> {
     }
 }
 
-/// The meta signal: a Configure changes the Matrix's configuration, which
-/// is then written whole where it is kept.
+/// The meta signal: a Configure writes the changed configuration whole where
+/// it is kept, and only then changes the Matrix. A configuration that cannot
+/// be written changes nothing, and is answered `Unconfigured`.
 impl<Carrying: Emitter> capsule::meta::Answering for Capsule<Carrying> {
     fn configure(&self, set: &Set) -> Result<Set, capsule::meta::Output> {
         let mut matrix = self.matrix();
-        match set {
-            Set::Herdr(herdr) => matrix.configuration.herdr = herdr.clone(),
-            Set::Latest(latest) => matrix.configuration.model_ids.set(latest),
-        }
-        if let Err(error) = self.held.configuration_file.write(&matrix.configuration) {
-            eprintln!("Capsule Nexus could not keep its configuration: {error}");
-        }
+        let changed = match set {
+            Set::Herdr(herdr) => matrix.configuration.with_herdr(herdr.clone()),
+            Set::Latest(latest) => matrix.configuration.with_latest(latest.clone()),
+        };
+        self.held
+            .configuration_file
+            .write(&changed)
+            .map_err(|_| capsule::meta::Output::Unconfigured)?;
+        matrix.configuration = changed;
         Ok(set.clone())
     }
 }
@@ -403,9 +408,11 @@ mod tests {
     use super::*;
     use capsule::meta::Answerable as MetaAnswerable;
     use capsule::signal::{
-        Answerable, Directory, Harness, Input, Key, Label, Latest, Model, PaneId,
+        Answerable, Directory, Harness, Input, Key, Latest, Milliseconds, Model, PaneId, Program,
+        QuintupleEffort, SextupleEffort,
     };
     use harness::{Launch, SessionId};
+    use loom::{Aspect, Domain, Faculty, ThreadName};
     use std::collections::VecDeque;
 
     /// An emitter that answers from a script and keeps what it was asked.
@@ -443,14 +450,44 @@ mod tests {
     }
 
     fn herdr() -> Herdr {
-        Herdr("/example/bin/herdr".into())
+        Herdr {
+            program: Program("/example/bin/herdr".into()),
+            milliseconds: Milliseconds(120_000),
+        }
     }
 
-    fn latest(model: Model, id: &str) -> Latest {
-        Latest {
-            model,
-            model_id: ModelId(id.into()),
+    fn thread_name() -> ThreadName {
+        ThreadName {
+            domain: Domain("Test".into()),
+            aspect: Aspect::Spiritual(Faculty("Capsule".into())),
         }
+    }
+
+    fn haiku() -> Model {
+        Model::Haiku(QuintupleEffort::High)
+    }
+
+    /// The Latest of the model, as the one the Latest's own variant is.
+    fn latest(model: &Model, id: &str) -> Latest {
+        let id = ModelId(id.into());
+        match model {
+            Model::Fable(_) => Latest::Fable(id),
+            Model::Opus(_) => Latest::Opus(id),
+            Model::Sonnet(_) => Latest::Sonnet(id),
+            Model::Haiku(_) => Latest::Haiku(id),
+            Model::Astra(_) => Latest::Astra(id),
+            Model::Sol(_) => Latest::Sol(id),
+            Model::Luna(_) => Latest::Luna(id),
+            Model::Terra(_) => Latest::Terra(id),
+        }
+    }
+
+    /// One Latest for every Model, each named by the model's own id.
+    fn every_latest() -> Vec<Latest> {
+        capsule::EVERY_MODEL
+            .iter()
+            .map(|model| latest(model, &format!("{model:?}-id")))
+            .collect()
     }
 
     fn directory(label: &str) -> std::path::PathBuf {
@@ -467,10 +504,7 @@ mod tests {
     ) -> (Capsule<Arc<Scripted>>, Arc<Scripted>, std::path::PathBuf) {
         let scripted = Arc::new(Scripted::answering(answers));
         let state = directory(label);
-        let mut every: Vec<Latest> = capsule::EVERY_MODEL
-            .iter()
-            .map(|model| latest(model.clone(), &format!("{model:?}-id")))
-            .collect();
+        let mut every = every_latest();
         every.extend(latest_vector);
         let capsule = Capsule::new(
             CompleteConfiguration::of(&Configuration {
@@ -495,9 +529,9 @@ mod tests {
     fn start() -> Start_Data {
         Start_Data {
             session: Session("main".into()),
-            label: Label("{ Test Capsule }".into()),
+            thread_name: thread_name(),
             harness: Harness::Claude,
-            model: Model::Haiku,
+            model: haiku(),
             directory: Directory("/work".into()),
             launch_option: None,
         }
@@ -519,7 +553,7 @@ mod tests {
         Known {
             pane: pane(identity),
             harness: Harness::Claude,
-            label_option: Some(Label("{ Test Capsule }".into())),
+            thread_name_option: Some(thread_name()),
             model_option: model,
         }
     }
@@ -539,7 +573,7 @@ mod tests {
     fn start_emits_three_emissions_and_answers_the_pane() {
         let (capsule, scripted, state) = nexus(
             "start",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![created("w:p"), reported(), started()],
         );
         let begun = Launch::Begin(SessionId("one".into()));
@@ -557,18 +591,18 @@ mod tests {
                     herdr: herdr(),
                     session: Session("main".into()),
                     directory: Directory("/work".into()),
-                    label: Label("{ Test Capsule }".into()),
+                    thread_name: thread_name(),
                 }),
                 Emission::PaneReport(PaneReport_Data {
                     herdr: herdr(),
                     pane: pane("w:p"),
-                    label: Label("{ Test Capsule }".into()),
+                    thread_name: thread_name(),
                 }),
                 Emission::AgentStart(AgentStart_Data {
                     herdr: herdr(),
                     pane: pane("w:p"),
                     harness: Harness::Claude,
-                    model: Model::Haiku,
+                    model: haiku(),
                     model_id: ModelId("claude-haiku-5-5".into()),
                     launch_option: Some(begun),
                 }),
@@ -578,10 +612,28 @@ mod tests {
     }
 
     #[test]
+    fn a_codex_start_that_names_a_session_to_begin_is_unlaunchable_and_emits_nothing() {
+        let (capsule, scripted, state) = nexus(
+            "unlaunchable",
+            vec![latest(&haiku(), "claude-haiku-5-5")],
+            vec![],
+        );
+        let answer = Input::Start(Start_Data {
+            harness: Harness::Codex,
+            launch_option: Some(Launch::Begin(SessionId("one".into()))),
+            ..start()
+        })
+        .answer(&capsule);
+        assert_eq!(answer, Output::Unlaunchable);
+        assert!(scripted.asked.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(state);
+    }
+
+    #[test]
     fn a_start_refused_at_the_report_closes_the_pane_it_made_and_answers_unstarted() {
         let (capsule, scripted, state) = nexus(
             "refused-report",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![
                 created("w:p"),
                 Ok(Outcome::Reporting(Reporting_Data::Unreported(7))),
@@ -599,7 +651,7 @@ mod tests {
     fn a_start_refused_at_the_agent_closes_the_pane_it_made_and_answers_unstarted() {
         let (capsule, scripted, state) = nexus(
             "refused-agent",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![
                 created("w:p"),
                 reported(),
@@ -621,7 +673,7 @@ mod tests {
     fn a_start_unobserved_after_its_pane_was_made_closes_the_pane() {
         let (capsule, scripted, state) = nexus(
             "unobserved-after",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![created("w:p"), Err(Unobserved::Unanswered), closed()],
         );
         assert_eq!(
@@ -638,7 +690,7 @@ mod tests {
     fn a_workspace_refused_leaves_no_pane_to_close() {
         let (capsule, scripted, state) = nexus(
             "refused-workspace",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![Ok(Outcome::Creating(Creating_Data::Uncreated(3)))],
         );
         assert_eq!(Input::Start(start()).answer(&capsule), Output::Unstarted(3));
@@ -648,24 +700,47 @@ mod tests {
 
     #[test]
     fn a_configuration_without_a_latest_for_every_model_is_refused() {
+        let opus = latest(&Model::Opus(QuintupleEffort::Low), "claude-opus-5-5");
         assert_eq!(
             CompleteConfiguration::of(&Configuration {
                 herdr: herdr(),
-                latest_vector: vec![latest(Model::Opus, "claude-opus-5-5")],
+                latest_vector: vec![opus],
             }),
             Err(capsule::EVERY_MODEL
                 .iter()
-                .filter(|model| **model != Model::Opus)
+                .filter(|model| !matches!(model, Model::Opus(_)))
                 .cloned()
                 .collect())
         );
     }
 
     #[test]
+    fn a_start_finds_the_latest_of_its_model_whatever_its_effort() {
+        let (capsule, scripted, state) = nexus(
+            "effort",
+            vec![latest(&haiku(), "claude-haiku-5-5")],
+            vec![created("w:p"), reported(), started()],
+        );
+        let begun = Input::Start(Start_Data {
+            model: Model::Haiku(QuintupleEffort::Max),
+            ..start()
+        })
+        .answer(&capsule);
+        assert_eq!(begun, Output::Started(pane("w:p")));
+        let asked = scripted.asked.lock().unwrap();
+        let Emission::AgentStart(agent) = &asked[2] else {
+            panic!("the third emission starts the agent");
+        };
+        assert_eq!(agent.model, Model::Haiku(QuintupleEffort::Max));
+        assert_eq!(agent.model_id, ModelId("claude-haiku-5-5".into()));
+        let _ = std::fs::remove_dir_all(state);
+    }
+
+    #[test]
     fn an_emission_the_lane_could_not_complete_is_unobserved() {
         let (capsule, _scripted, state) = nexus(
             "unobserved",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![Err(Unobserved::Unanswered)],
         );
         assert_eq!(
@@ -705,7 +780,7 @@ mod tests {
 
     #[test]
     fn list_answers_what_the_translator_lists_and_may_be_refused() {
-        let listed = vec![known("w:1", Some(Model::Haiku)), known("w:3", None)];
+        let listed = vec![known("w:1", Some(haiku())), known("w:3", None)];
         let (capsule, scripted, state) = nexus(
             "list",
             vec![],
@@ -755,27 +830,30 @@ mod tests {
     fn configure_latest_replaces_the_one_of_its_model_and_is_kept_in_the_file() {
         let (capsule, _scripted, state) = nexus(
             "configure",
-            vec![latest(Model::Haiku, "claude-haiku-5-5")],
+            vec![latest(&haiku(), "claude-haiku-5-5")],
             vec![],
         );
         let configure = |set: Set| capsule::meta::Input::Configure(set).answer(&capsule);
-        let replacement = latest(Model::Haiku, "claude-haiku-5-6");
+        let replacement = latest(&haiku(), "claude-haiku-5-6");
         assert_eq!(
             configure(Set::Latest(replacement.clone())),
             capsule::meta::Output::Configured(Set::Latest(replacement.clone()))
         );
-        let sol = latest(Model::Sol, "gpt-6.2-sol");
+        let sol = latest(&Model::Sol(SextupleEffort::Medium), "gpt-6.2-sol");
         configure(Set::Latest(sol.clone()));
-        configure(Set::Herdr(Herdr("/other/herdr".into())));
+        let other = Herdr {
+            program: Program("/other/herdr".into()),
+            milliseconds: Milliseconds(5_000),
+        };
+        configure(Set::Herdr(other.clone()));
+        // The others are retained, in their order; each replacement is
+        // pushed.
         let expected = Configuration {
-            herdr: Herdr("/other/herdr".into()),
-            latest_vector: capsule::EVERY_MODEL
-                .iter()
-                .map(|model| match model {
-                    Model::Haiku => replacement.clone(),
-                    Model::Sol => sol.clone(),
-                    other => latest(other.clone(), &format!("{other:?}-id")),
-                })
+            herdr: other,
+            latest_vector: every_latest()
+                .into_iter()
+                .filter(|held| !matches!(held, Latest::Haiku(_) | Latest::Sol(_)))
+                .chain([replacement, sol])
                 .collect(),
         };
         assert_eq!(capsule.configuration(), expected);
@@ -787,5 +865,41 @@ mod tests {
             expected
         );
         let _ = std::fs::remove_dir_all(state);
+    }
+
+    #[test]
+    fn a_configure_that_cannot_be_written_is_unconfigured_and_changes_nothing() {
+        let (capsule, scripted, state) = nexus(
+            "unconfigured",
+            vec![latest(&haiku(), "claude-haiku-5-5")],
+            vec![created("w:p"), reported(), started()],
+        );
+        let before = capsule.configuration();
+        // The state directory is gone: the file cannot be written.
+        std::fs::remove_dir_all(&state).expect("remove the state directory");
+        let configure = |set: Set| capsule::meta::Input::Configure(set).answer(&capsule);
+        assert_eq!(
+            configure(Set::Latest(latest(&haiku(), "claude-haiku-5-6"))),
+            capsule::meta::Output::Unconfigured
+        );
+        assert_eq!(
+            configure(Set::Herdr(Herdr {
+                program: Program("/other/herdr".into()),
+                milliseconds: Milliseconds(5_000),
+            })),
+            capsule::meta::Output::Unconfigured
+        );
+        assert_eq!(capsule.configuration(), before);
+        // The Matrix still starts a pane with the id and the herdr it had.
+        assert_eq!(
+            Input::Start(start()).answer(&capsule),
+            Output::Started(pane("w:p"))
+        );
+        let asked = scripted.asked.lock().unwrap();
+        let Emission::AgentStart(agent) = &asked[2] else {
+            panic!("the third emission starts the agent");
+        };
+        assert_eq!(agent.herdr, herdr());
+        assert_eq!(agent.model_id, ModelId("claude-haiku-5-5".into()));
     }
 }

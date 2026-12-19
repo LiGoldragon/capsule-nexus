@@ -51,10 +51,11 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-contract"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "datom-codec",
- "harness",
+ "harness-nexus-library",
+ "loom",
  "message",
  "nexus",
  "protos",
@@ -62,16 +63,19 @@ dependencies = [
  "serde",
  "serde_json",
  "signal",
+ "translator",
  "translator-contract",
+ "translator-serving",
 ]
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
- "harness",
+ "harness-nexus-library",
+ "loom",
  "message",
  "nexus",
  "nexus-exchange",
@@ -85,12 +89,13 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
  "datom-codec",
- "harness",
+ "harness-nexus-library",
+ "loom",
  "message",
  "nexus-exchange",
  "protos",
@@ -103,11 +108,12 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "capsule-contract",
  "datom-codec",
- "harness",
+ "harness-nexus-library",
+ "loom",
  "message",
  "nexus",
  "nexus-exchange",
@@ -250,8 +256,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "harness"
-version = "1.0.2"
+name = "harness-nexus-library"
+version = "1.0.0"
+source = "git+https://github.com/LiGoldragon/harness-nexus-library?rev=27361f3ccf8345594edf3b77c151d8095f2c6984#27361f3ccf8345594edf3b77c151d8095f2c6984"
 dependencies = [
  "datom-codec",
  "protos",
@@ -311,6 +318,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
+name = "loom"
+version = "1.1.0"
+dependencies = [
+ "datom-codec",
+ "protos",
+ "rkyv",
+ "signal",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -327,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "message"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "datom-codec",
  "protos",
@@ -793,8 +810,10 @@ source = "git+https://github.com/LiGoldragon/translator?rev=d59fb486e737f447a986
 dependencies = [
  "datom-codec",
  "nexus",
+ "nix",
  "protos",
  "rkyv",
+ "rustix",
  "signal",
 ]
 

@@ -3,14 +3,14 @@
 //! writes is the one the Nexus reads.
 
 use capsule::matrix::Configuration;
-use capsule::signal::{Herdr, Latest, ModelId};
+use capsule::signal::{Herdr, Latest, Milliseconds, ModelId, Program};
 use capsule_nexus_wire::configuration::ConfigurationFile;
 use std::process::Command;
 
 /// One Latest for every Model, in the order of `capsule::EVERY_MODEL`.
-const EVERY_LATEST: &str = "[ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } \
-     { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } \
-     { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ]";
+const EVERY_LATEST: &str = "[ Fable.claude-fable-5-2 Opus.claude-opus-5-5 \
+     Sonnet.claude-sonnet-5-5 Haiku.claude-haiku-5-5 Astra.gpt-6.3-astra \
+     Sol.gpt-6.2-sol Luna.gpt-6-luna Terra.gpt-6.1-terra ]";
 
 const EVERY_ID: [&str; 8] = [
     "claude-fable-5-2",
@@ -46,20 +46,29 @@ fn the_file_it_writes_is_the_configuration_the_nexus_reads() {
     let file = directory.join(capsule_nexus_wire::CONFIGURATION_FILE_NAME);
     let output = tool(&[
         file.to_str().expect("path"),
-        &format!("{{ /path/to/herdr {EVERY_LATEST} }}"),
+        &format!("{{ {{ /path/to/herdr 120000 }} {EVERY_LATEST} }}"),
     ]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         ConfigurationFile::at(&file).read().expect("the archive"),
         capsule::CompleteConfiguration::of(&Configuration {
-            herdr: Herdr("/path/to/herdr".into()),
-            latest_vector: capsule::EVERY_MODEL
-                .iter()
-                .zip(EVERY_ID)
-                .map(|(model, id)| Latest {
-                    model: model.clone(),
-                    model_id: ModelId(id.into()),
-                })
+            herdr: Herdr {
+                program: Program("/path/to/herdr".into()),
+                milliseconds: Milliseconds(120_000),
+            },
+            latest_vector: EVERY_ID
+                .into_iter()
+                .zip([
+                    Latest::Fable,
+                    Latest::Opus,
+                    Latest::Sonnet,
+                    Latest::Haiku,
+                    Latest::Astra,
+                    Latest::Sol,
+                    Latest::Luna,
+                    Latest::Terra,
+                ])
+                .map(|(id, latest)| latest(ModelId(id.into())))
                 .collect(),
         })
         .expect("complete")
@@ -77,11 +86,14 @@ fn the_file_it_writes_is_the_configuration_the_nexus_reads() {
 fn what_is_not_a_configuration_writes_nothing() {
     let directory = directory("refused");
     let file = directory.join(capsule_nexus_wire::CONFIGURATION_FILE_NAME);
-    let output = tool(&[file.to_str().expect("path"), "{ /path/to/herdr [ Haiku ] }"]);
+    let output = tool(&[
+        file.to_str().expect("path"),
+        "{ { /path/to/herdr 120000 } [ Haiku ] }",
+    ]);
     assert!(!output.status.success());
     let incomplete = tool(&[
         file.to_str().expect("path"),
-        "{ /path/to/herdr [ { Haiku claude-haiku-5-5 } ] }",
+        "{ { /path/to/herdr 120000 } [ Haiku.claude-haiku-5-5 ] }",
     ]);
     assert!(!incomplete.status.success());
     assert!(!file.exists());

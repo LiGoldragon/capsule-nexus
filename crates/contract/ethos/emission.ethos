@@ -1,9 +1,10 @@
 Emission
-[ signal:[ Herdr Session Pane Label Directory Harness Model ModelId Key Known ]
+[ signal:[ Herdr Session Pane Directory Harness Model ModelId Key Known ]
   :message:signal:[ Message ]
-  :harness:[ Launch ] ]
-[ WorkspaceCreate.{ Herdr Session Directory Label }
-  PaneReport.{ Herdr Pane Label }
+  :harness:[ Launch ]
+  :loom:[ ThreadName ] ]
+[ WorkspaceCreate.{ Herdr Session Directory ThreadName }
+  PaneReport.{ Herdr Pane ThreadName }
   AgentStart.{ Herdr Pane Harness Model ModelId Option<Launch> }
   AgentPrompt.{ Herdr Pane Message }
   SendKeys.{ Herdr Pane ⟦Key⟧ }

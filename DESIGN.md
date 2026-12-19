@@ -1,10 +1,10 @@
-# Capsule Nexus 1.0.2
+# Capsule Nexus 1.1.0
 
 ## One Nexus, one translator
 
 The Nexus is a Matrix and the answers over it. It matches on the variants of
 its contracts and makes no string: the contract's strings (a session, a
-label, a directory, a model id, a herdr path) pass through it unworked. Every
+thread's name, a directory, a model id, a herdr program) pass through it unworked. Every
 effect is an emission sent to its translator, which holds every word herdr is
 called by and every word it answers with.
 
@@ -16,12 +16,15 @@ flowchart LR
 
 The contracts are `crates/contract/ethos/{signal,meta,matrix,emission}.ethos`,
 generated together into `crates/contract/src/generated/`. The `Message` they
-carry is declared by `crates/message`, and the `Launch` by `crates/harness`: stand-ins for those contracts.
+carry is declared by `crates/message` and the `ThreadName` by `crates/loom`:
+stand-ins for those contracts. The `Launch` comes from harness-nexus-library
+1.0.0, the real harness library.
 
 ## The Matrix
 
-One value behind a mutex: the `Configuration` (the herdr path and one `Latest`
-model id for each `Model`), and nothing else. Herdr is the master of the
+One value behind a mutex: the `Configuration` (the `Herdr`, a program and the
+milliseconds a call of it may take, and one `Latest` model id for each
+`Model`), and nothing else. Herdr is the master of the
 panes: the Nexus holds none. A `List` answers what the translator's `Listing`
 holds, as it is; the model of each agent is read back from the name herdr
 knows it by (below). A `Close` touches no Matrix.
@@ -38,17 +41,23 @@ knows it by (below). A `Close` touches no Matrix.
 
 An emission the lane to the translator cannot complete is answered
 `Unobserved`, with what the lane says. The integer is herdr's exit status
-when herdr refuses, the operating system's error number when herdr cannot be
-run, and `0` when herdr exits zero and its reply cannot be read.
+and nothing else: herdr that cannot be run, a reply that cannot be read, a
+herdr ended by a signal and a herdr that outlasts its milliseconds are
+`Unobserved`, not an integer.
 
-`AgentStart` carries the Start's `Model` and its `Option<Launch>`. The
-translator names the agent `<kind>-<model>-<pane id>` (the model as its
-lowercase word, the pane id lowercased with each character outside
-`[a-z0-9_-]` made `-`, cut to herdr's 32 characters), and writes the Launch
-into the harness's own command line after `--model <id>`: for Claude,
-`Begin` is `--session-id <id>` and `Resume` is `--resume <id>`; for Codex,
-`Resume` is `resume <id>` and `Begin` writes nothing, as Codex takes no id to
-begin.
+`AgentStart` carries the Start's `Model` (with its effort) and its
+`Option<Launch>`. The translator names the agent
+`<kind>-<model>-<effort>-<pane id>`: the model as the lowercase head of its
+datom (`Fable.ExtraHigh` is `fable`), the effort as the harness's own word
+(`low`, `medium`, `high`, `xhigh`, `max`, `ultra`), the pane id lowercased
+with each character outside `[a-z0-9_-]` made `-`, cut to herdr's 32
+characters. The same effort word goes on the harness's command line after
+`--model <id>`: `--effort <word>` for Claude, `-c model_reasoning_effort=<word>`
+for Codex; the Launch follows: for Claude, `Begin` is `--session-id <id>` and
+`Resume` is `--resume <id>`; for Codex, `Resume` is `resume <id>` and `Begin`
+writes nothing, as Codex takes no id to begin. The thread's name is given to
+herdr written as its datom on one line (`{ Capsule Spiritual.Design }`), as
+`--label` of the workspace and `--display-agent` of the pane's metadata.
 
 ## Sockets, bounds, configuration
 
@@ -58,27 +67,34 @@ socket's are; no meta setting holds them, and no stream is carried, so State
 and Change are `Infallible`. Nobody is kept out of the public socket.
 
 The one setting on the meta socket is `Configure`: `Herdr` or `Latest` (a new
-`Latest` replaces the old of its model). The Nexus reads
-`capsule-configuration.signal` in its place's state directory once, at start,
-before it binds, and exits non-zero without it, reading nothing from the
-environment. A `Configure` writes the file whole, beside itself and then
-renamed. If the write fails the Nexus reports it on standard error and goes
-on: the contract has no refusal to answer it with.
+`Latest` replaces the old of its model: the others are retained and the new
+one is pushed). The Nexus reads `capsule-configuration.signal` in its place's
+state directory once, at start, before it binds, and exits non-zero without
+it or with a model lacking its `Latest`, reading nothing from the
+environment. A `Configure` writes the changed configuration whole first,
+beside the file and then renamed, and only then changes the Matrix,
+answering `Configured`. If the file cannot be written nothing changes and the
+answer is `Unconfigured`.
 
 ## The translator
 
 `CapsuleTranslator` serves the two calls and the emission through the shared
 translator serving. Under `herdr` the contract implements `Emittable` for each
 emission and for the `Emission` enum: one herdr call each, `<Herdr> --session
-<session> <verb…>`, run and waited on. Herdr's reply is read into types of the
-contract's herdr module (`HerdrAgents`, and the workspace's root pane),
-turned into the outcome and dropped. No setting bounds a call's time.
+<session> <verb…>`, made as a `translator_contract::ProcessCall` and emitted.
+The call is bounded by the `Herdr`'s milliseconds: a herdr that outlasts them
+is killed and the emission is `Unobserved.Unanswered`. herdr's output is not
+bounded, because no setting gives a limit (the largest value is used). Herdr's
+reply is read into types of the contract's herdr module (`HerdrAgents`, and
+the workspace's root pane), turned into the outcome and dropped.
 
 ## External state
 
 Herdr 0.9.5. Its listing tells an agent's kind (`agent`), its `name`, its
-pane and the label reported with `pane report-metadata --display-agent`; it
-tells no model of its own. The model is read from the name: `Known`'s model is
-`Some` when the name is `<kind>-<model>-…` with a known model word, `None`
-for a harness started outside the Capsule. An agent is listed only if its kind
-is `claude` or `codex`.
+pane and the thread's name reported with `pane report-metadata
+--display-agent`; it tells no model of its own. The model and its effort are
+read from the name: `Known`'s model is `Some` when the name is
+`<kind>-<model>-<effort>-…` with a known model head and an effort that model
+has, `None` for a harness started outside the Capsule. The thread's name is
+read by decoding the reported label as a `ThreadName`; a label that does not
+decode is `None`. An agent is listed only if its kind is `claude` or `codex`.

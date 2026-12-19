@@ -1,17 +1,18 @@
 # capsule-nexus
 
-The Capsule Nexus 1.0.2: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.1.0: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
-from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.2.0;
+from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.4.0;
 nothing of 0.12 is kept but the shared serving.
 
 ```sh
-capsule 'Start.{ main «{ Design Capsule }» Claude Fable /home/li/primary None }'
+capsule 'Start.{ main { Capsule Spiritual.Design } Claude Fable.ExtraHigh /home/li/primary None }'
 capsule 'Prompt.{ { main 3 } Notice.«The fix is landed.» }'
 capsule 'Press.{ { main 3 } [ Escape ] }'
 capsule 'List.main'
 capsule 'Close.{ main 3 }'
-capsule-meta 'Configure.Latest.{ Astra gpt-6.4-astra }'
+capsule-meta 'Configure.Herdr.{ /example/bin/herdr 60000 }'
+capsule-meta 'Configure.Latest.Astra.gpt-6.4-astra'
 ```
 
 ## The workspace
@@ -19,7 +20,8 @@ capsule-meta 'Configure.Latest.{ Astra gpt-6.4-astra }'
 | Crate | What it holds |
 |---|---|
 | `crates/message` | `message`: the stand-in for the message contract, `Message.[ Notice.String Question.String ]` |
-| `crates/harness` | `harness`: the stand-in for the harness library, `SessionId.String` and `Launch.[ Begin.SessionId Resume.SessionId ]` |
+| (dependency) | `harness`: harness-nexus-library 1.0.0, the real harness library, whose `Launch.[ Begin.SessionId Resume.SessionId ]` the contract carries |
+| `crates/loom` | `loom`: the stand-in for the Loom contract, `ThreadName.{ Domain Aspect }` |
 | `crates/contract` | `capsule-contract` (lib `capsule`): the public `signal`, the `meta` signal, the `matrix` and the `emission`, each generated whole from its Ethos; under `herdr`, every word herdr is called by |
 | `crates/wire` | the call envelopes, the Nexus's name and sockets, the configuration file's name and its reading and writing |
 | `crates/daemon` | the Nexus: the Matrix (the Configuration alone) behind a mutex, answered over the two sockets, every effect an emission |
@@ -39,12 +41,18 @@ pair:
 
 ```sh
 capsule-configuration "$state/capsule-configuration.signal" \
-  '{ /path/to/herdr [ { Haiku claude-haiku-5-5 } ] }'
+  '{ { /path/to/herdr 60000 } [ Fable.claude-fable-5-2 Opus.claude-opus-5-5
+      Sonnet.claude-sonnet-5-5 Haiku.claude-haiku-5-5 Astra.gpt-6.3-astra
+      Sol.gpt-6.2-sol Luna.gpt-6-luna Terra.gpt-6.1-terra ] }'
 capsule-pair '{ main <runtime> <state> }'
 ```
 
-A `Configure` on the meta socket changes the configuration and writes the
-file again, whole.
+The first field is the herdr program and the milliseconds a call of it may
+take, and the list holds the `Latest` of every model: the Nexus does not
+start with a model lacking its own. A `Configure` on the meta socket writes
+the changed configuration to the file, whole, and only then changes the
+Nexus; a configuration that cannot be written is answered `Unconfigured` and
+changes nothing.
 
 ## Proof
 

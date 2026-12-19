@@ -3,6 +3,25 @@ set -euo pipefail
 
 package=${1:?package}
 base=$(mktemp -d)
+milliseconds=60000
+# The id of each Model is written here once; the one the meta call sets is
+# read from what is written.
+model_ids=(
+  Fable=claude-fable-5-2
+  Opus=claude-opus-5-5
+  Sonnet=claude-sonnet-5-5
+  Haiku=claude-haiku-5-5
+  Astra=gpt-6.3-astra
+  Sol=gpt-6.2-sol
+  Luna=gpt-6-luna
+  Terra=gpt-6.1-terra
+)
+latest=
+haiku_id=
+for model_pair in "${model_ids[@]}"; do
+  latest+=" ${model_pair%%=*}.${model_pair#*=}"
+  [[ ${model_pair%%=*} != Haiku ]] || haiku_id=${model_pair#*=}
+done
 launchers=()
 
 cleanup() {
@@ -26,7 +45,7 @@ start_pair() {
   state=$HOME/.local/state/nexus/one
   mkdir -p "$directory" "$state"
   "$package/bin/capsule-configuration" "$state/capsule-configuration.signal" \
-    '{ /bin/true [ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ] }'
+    "{ { /bin/true $milliseconds } [$latest ] }"
   place="{ one $directory $state }"
   "$package/bin/capsule-pair" "$place" >"$base/$generation.log" 2>&1 &
   pair_pid=$!
@@ -39,7 +58,7 @@ start_pair() {
   done
   [[ ${#child_pids[@]} -eq 2 ]]
   [[ -S $directory/capsule-meta-translator.sock ]]
-  "$package/bin/capsule-meta" 'Configure.Latest.{ Haiku claude-haiku-5-5 }' \
+  "$package/bin/capsule-meta" "Configure.Latest.Haiku.$haiku_id" \
     | grep -q Configured
 }
 

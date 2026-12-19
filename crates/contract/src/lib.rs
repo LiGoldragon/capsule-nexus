@@ -19,149 +19,151 @@ pub mod emission;
 pub mod herdr;
 
 use matrix::Configuration;
-use signal::{Latest, Model, ModelId};
+use signal::{Herdr, Latest, Model, ModelId, QuintupleEffort, SextupleEffort};
 
-/// Every Model, once each: the order a configuration's Latest is written in.
+/// Every Model, once each, at some effort: the one list the completeness of a
+/// configuration is checked against. The Nexus holds no datom, so it cannot
+/// enumerate a variant's own; the effort here only names which variant.
 pub const EVERY_MODEL: [Model; 8] = [
-    Model::Fable,
-    Model::Opus,
-    Model::Sonnet,
-    Model::Haiku,
-    Model::Astra,
-    Model::Sol,
-    Model::Luna,
-    Model::Terra,
+    Model::Fable(QuintupleEffort::Low),
+    Model::Opus(QuintupleEffort::Low),
+    Model::Sonnet(QuintupleEffort::Low),
+    Model::Haiku(QuintupleEffort::Low),
+    Model::Astra(SextupleEffort::Low),
+    Model::Sol(SextupleEffort::Low),
+    Model::Luna(QuintupleEffort::Low),
+    Model::Terra(SextupleEffort::Low),
 ];
 
-/// The id each Model is started with now: one for every Model, whole, so a
-/// Start always finds the id of its Model.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ModelIds {
-    fable: ModelId,
-    opus: ModelId,
-    sonnet: ModelId,
-    haiku: ModelId,
-    astra: ModelId,
-    sol: ModelId,
-    luna: ModelId,
-    terra: ModelId,
+impl Model {
+    /// Whether the Latest is the one of this model, at any effort: the one
+    /// place a Model is paired with its Latest.
+    pub fn is_latest(&self, latest: &Latest) -> bool {
+        matches!(
+            (self, latest),
+            (Model::Fable(_), Latest::Fable(_))
+                | (Model::Opus(_), Latest::Opus(_))
+                | (Model::Sonnet(_), Latest::Sonnet(_))
+                | (Model::Haiku(_), Latest::Haiku(_))
+                | (Model::Astra(_), Latest::Astra(_))
+                | (Model::Sol(_), Latest::Sol(_))
+                | (Model::Luna(_), Latest::Luna(_))
+                | (Model::Terra(_), Latest::Terra(_))
+        )
+    }
 }
 
-impl ModelIds {
-    /// The ids a configuration's Latest names, the last of a Model holding;
-    /// the Models it names no id for, when there are any.
+impl Latest {
+    /// The id this Latest names.
+    pub fn model_id(&self) -> &ModelId {
+        match self {
+            Latest::Fable(id)
+            | Latest::Opus(id)
+            | Latest::Sonnet(id)
+            | Latest::Haiku(id)
+            | Latest::Astra(id)
+            | Latest::Sol(id)
+            | Latest::Luna(id)
+            | Latest::Terra(id) => id,
+        }
+    }
+}
+
+/// Whether two Latest are of the same model.
+fn same_model(first: &Latest, second: &Latest) -> bool {
+    EVERY_MODEL
+        .iter()
+        .any(|model| model.is_latest(first) && model.is_latest(second))
+}
+
+/// A configuration the Nexus can start from: its herdr, and one Latest for
+/// every Model, so a Start always finds the id of its Model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompleteConfiguration {
+    herdr: Herdr,
+    latest_vector: Vec<Latest>,
+}
+
+impl CompleteConfiguration {
+    /// The configuration whole, the last Latest of a Model holding and the
+    /// order kept; the Models it names no Latest for, when there are any.
     pub fn of(configuration: &Configuration) -> Result<Self, Vec<Model>> {
-        let id = |model: &Model| {
+        let held = |model: &Model| {
             configuration
                 .latest_vector
                 .iter()
                 .rev()
-                .find(|latest| &latest.model == model)
-                .map(|latest| latest.model_id.clone())
+                .find(|latest| model.is_latest(latest))
         };
         let missing: Vec<Model> = EVERY_MODEL
             .iter()
-            .filter(|model| id(model).is_none())
+            .filter(|model| held(model).is_none())
             .cloned()
             .collect();
-        match (
-            id(&Model::Fable),
-            id(&Model::Opus),
-            id(&Model::Sonnet),
-            id(&Model::Haiku),
-            id(&Model::Astra),
-            id(&Model::Sol),
-            id(&Model::Luna),
-            id(&Model::Terra),
-        ) {
-            (
-                Some(fable),
-                Some(opus),
-                Some(sonnet),
-                Some(haiku),
-                Some(astra),
-                Some(sol),
-                Some(luna),
-                Some(terra),
-            ) => Ok(Self {
-                fable,
-                opus,
-                sonnet,
-                haiku,
-                astra,
-                sol,
-                luna,
-                terra,
-            }),
-            _ => Err(missing),
+        if !missing.is_empty() {
+            return Err(missing);
         }
-    }
-
-    /// The id a Model is started with.
-    pub fn model_id(&self, model: &Model) -> &ModelId {
-        match model {
-            Model::Fable => &self.fable,
-            Model::Opus => &self.opus,
-            Model::Sonnet => &self.sonnet,
-            Model::Haiku => &self.haiku,
-            Model::Astra => &self.astra,
-            Model::Sol => &self.sol,
-            Model::Luna => &self.luna,
-            Model::Terra => &self.terra,
-        }
-    }
-
-    /// A Latest replaces the id of its Model.
-    pub fn set(&mut self, latest: &Latest) {
-        let held = match latest.model {
-            Model::Fable => &mut self.fable,
-            Model::Opus => &mut self.opus,
-            Model::Sonnet => &mut self.sonnet,
-            Model::Haiku => &mut self.haiku,
-            Model::Astra => &mut self.astra,
-            Model::Sol => &mut self.sol,
-            Model::Luna => &mut self.luna,
-            Model::Terra => &mut self.terra,
-        };
-        *held = latest.model_id.clone();
-    }
-
-    /// One Latest for each Model, in the order of [`EVERY_MODEL`].
-    pub fn latest_vector(&self) -> Vec<Latest> {
-        EVERY_MODEL
+        // The order it was written in stays; the last Latest of a Model
+        // holds.
+        let latest_vector = configuration
+            .latest_vector
             .iter()
-            .map(|model| Latest {
-                model: model.clone(),
-                model_id: self.model_id(model).clone(),
+            .enumerate()
+            .filter(|(index, latest)| {
+                !configuration.latest_vector[index + 1..]
+                    .iter()
+                    .any(|later| same_model(latest, later))
             })
-            .collect()
-    }
-}
-
-/// A configuration the Nexus can start from: its herdr, and an id for every
-/// Model.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CompleteConfiguration {
-    pub herdr: signal::Herdr,
-    pub model_ids: ModelIds,
-}
-
-impl CompleteConfiguration {
-    /// The configuration whole; the Models it names no id for, when there
-    /// are any.
-    pub fn of(configuration: &Configuration) -> Result<Self, Vec<Model>> {
+            .map(|(_, latest)| latest.clone())
+            .collect();
         Ok(Self {
             herdr: configuration.herdr.clone(),
-            model_ids: ModelIds::of(configuration)?,
+            latest_vector,
         })
     }
 
-    /// The configuration as the Matrix declares it, one Latest for each
-    /// Model.
+    pub fn herdr(&self) -> &Herdr {
+        &self.herdr
+    }
+
+    /// The id a Model is started with: its Latest's.
+    pub fn model_id(&self, model: &Model) -> &ModelId {
+        self.latest_vector
+            .iter()
+            .find(|latest| model.is_latest(latest))
+            .map(Latest::model_id)
+            .expect("a complete configuration holds a Latest for every Model")
+    }
+
+    /// This configuration with its herdr replaced.
+    pub fn with_herdr(&self, herdr: Herdr) -> Self {
+        Self {
+            herdr,
+            latest_vector: self.latest_vector.clone(),
+        }
+    }
+
+    /// This configuration with the Latest of its model replaced: the others
+    /// are retained and the new one is pushed.
+    pub fn with_latest(&self, latest: Latest) -> Self {
+        let mut latest_vector: Vec<Latest> = self
+            .latest_vector
+            .iter()
+            .filter(|held| !same_model(held, &latest))
+            .cloned()
+            .collect();
+        latest_vector.push(latest);
+        Self {
+            herdr: self.herdr.clone(),
+            latest_vector,
+        }
+    }
+
+    /// The configuration as the Matrix declares it.
     pub fn configuration(&self) -> Configuration {
         Configuration {
             herdr: self.herdr.clone(),
-            latest_vector: self.model_ids.latest_vector(),
+            latest_vector: self.latest_vector.clone(),
         }
     }
 }

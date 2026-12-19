@@ -1,5 +1,58 @@
 # Upgrades
 
+## 1.1.0 — from Notion capsule-nexus 1.4.0
+
+**Move all peers together; a 1.0.x peer does not greet, and a 1.0
+configuration file is not read.** The contracts change (Ethos Zero 41,
+`ab7a180`, as before) and every member is 1.1.0.
+
+- **A Codex Start with `Begin` is refused `Unlaunchable`**, a new bare output,
+  before any emission: Codex takes no id to begin a session (audit 4).
+  `Unstarted` keeps only herdr's exit status.
+- **Words and values** (audit 9, as Notion 1.4.0 rules): a word of a
+  program's own interface (a herdr verb, a harness flag, herdr's 32-character
+  name limit, the metadata source) is the translator's, written once in the
+  function for that call; the herdr program, its time limit, the session and
+  each model's id are data. The example time limit is 60000, under the
+  70-second lane deadline.
+
+- **A thread's name is the Loom's `ThreadName`**, `{ Domain Aspect.Faculty }`
+  (the stand-in `crates/loom`), in `Start`, `WorkspaceCreate`, `PaneReport`
+  and `Known`, in place of `Label`. herdr is given its datom on one line as
+  the workspace's `--label` and the pane's `--display-agent`; at `List` the
+  label is decoded back, and one that does not decode is `None`.
+- **A model carries its effort**, in the range that model has:
+  `Fable.ExtraHigh`, `Astra.Ultra` (Astra, Sol and Terra have `Ultra`; the
+  others stop at `Max`). `Latest` is one variant per model
+  (`Astra.gpt-6.4-astra`), so `ModelIds` and its three eight-arm matches are
+  gone. The agent is named `<kind>-<model>-<effort>-<pane id>`
+  (`claude-fable-xhigh-w1-p1`), and the effort word is also on the harness's
+  command line after `--model <id>`: `--effort <word>` for Claude,
+  `-c model_reasoning_effort=<word>` for Codex (words: `low`, `medium`,
+  `high`, `xhigh`, `max`, `ultra`). At `List` the model and its effort are
+  read back from the name.
+- **Herdr is `{ Program Milliseconds }`.** Each herdr call is a
+  `translator_contract::ProcessCall` bounded by the Milliseconds; one that
+  outlasts them is killed and answers `Unobserved.Unanswered` (audit 3). The
+  call's output is not bounded, as no setting gives a limit.
+- **Meta gains `Unconfigured`** (audit 7). A `Configure` writes the file
+  whole first and only then changes the Matrix, answering `Configured`; if
+  the file cannot be written nothing changes and it answers `Unconfigured`.
+  `Configure.Latest` replaces the Latest of its model: the others are retained
+  and the new one pushed.
+- **Docs and scripts** (audit 11 and 12): the stale error-number sentence is
+  gone from DESIGN.md; README.md holds a configuration with every model's
+  Latest; the package is `capsule-nexus`; the live proof and the paired
+  relaunch check write the eight model ids once each.
+- **Greetings.** The public socket greets with `-4786689020765508702` and the
+  meta socket with `-5702562799808329670`. The 1.0.1 and 1.0.2 greetings
+  (`-51456225404318977`, `2503255465091722664`), the 1.0.0 ones and the
+  0.12.8 ones are refused with the new digest.
+- **The 1.0 configuration file is not read by 1.1.** No deployed 1.0 store
+  exists (the 1.0 line ran only in the live proof), so the file is written
+  anew with the configuration tool: `capsule-configuration <file> '{ { <herdr>
+  <milliseconds> } [ Fable.<id> … Terra.<id> ] }'`.
+
 ## 1.0.2 — an emission with no outcome is answered Unobserved
 
 Audit finding 1 and 10. The contract and the greetings are unchanged; the
@@ -37,10 +90,11 @@ changes (Ethos Zero 41, `ab7a180`, as before) and every member is 1.0.1.
   back: `Known`'s model is `Some` for a name of that shape with a known model
   word, `None` for a harness started outside the Capsule.
 - **Launch.** `Start` takes a last field, `Option<Launch>`
-  (`Begin.<id>` or `Resume.<id>`, from the stand-in `crates/harness`), and
+  (`Begin.<id>` or `Resume.<id>`, from harness-nexus-library 1.0.0), and
   `AgentStart` carries the `Model` and the `Launch`. After `--model <id>`,
   Claude gets `--session-id <id>` or `--resume <id>`; Codex gets `resume <id>`
-  as its last words, and `Begin` writes nothing (Codex takes no id to begin).
+  as its last words; a Codex `Begin` is refused `Unlaunchable` (Codex takes no id
+  to begin).
   Write `None` for no launch: `Start.{ main «{ Design Capsule }» Claude Fable
   /home/li/primary None }`.
 - **Greetings.** The public socket greets with `-51456225404318977` and the

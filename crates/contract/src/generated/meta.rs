@@ -34,6 +34,7 @@ pub enum Input {
 )]
 pub enum Output {
     Configured(Set),
+    Unconfigured,
 }
 #[rustfmt::skip]
 #[allow(clippy::result_large_err, clippy::ptr_arg, clippy::borrowed_box)]
@@ -60,7 +61,7 @@ impl Answerable for Input {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-5070290454410506831i64),
+    ::signal::ContractDigest(-5931411499486824252i64),
     &[super::signal::DIGEST],
 );
 #[rustfmt::skip]

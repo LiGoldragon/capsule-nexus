@@ -62,7 +62,8 @@ reset() {
 }
 configure() {
   mkdir -p "$1"
-  "$package/bin/capsule-configuration" "$1/capsule-configuration.signal" '{ /bin/true [ { Fable claude-fable-5-2 } { Opus claude-opus-5-5 } { Sonnet claude-sonnet-5-5 } { Haiku claude-haiku-5-5 } { Astra gpt-6.3-astra } { Sol gpt-6.2-sol } { Luna gpt-6-luna } { Terra gpt-6.1-terra } ] }'
+  "$package/bin/capsule-configuration" "$1/capsule-configuration.signal" \
+    '{ { /bin/true 60000 } [ Fable.claude-fable-5-2 Opus.claude-opus-5-5 Sonnet.claude-sonnet-5-5 Haiku.claude-haiku-5-5 Astra.gpt-6.3-astra Sol.gpt-6.2-sol Luna.gpt-6-luna Terra.gpt-6.1-terra ] }'
 }
 seed_legacy() {
   configure "$legacy"

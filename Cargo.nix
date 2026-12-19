@@ -83,10 +83,10 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "harness" = rec {
-      packageId = "harness";
+    "loom" = rec {
+      packageId = "loom";
       build = internal.buildRustCrateWithFeatures {
-        packageId = "harness";
+        packageId = "loom";
       };
 
       # Debug support which might change between releases.
@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.0.2";
+        version = "1.1.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -268,8 +268,14 @@ rec {
             optional = true;
           }
           {
-            name = "harness";
-            packageId = "harness";
+            name = "harness-nexus-library";
+            packageId = "harness-nexus-library";
+            rename = "harness";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "loom";
+            packageId = "loom";
           }
           {
             name = "message";
@@ -308,21 +314,35 @@ rec {
             usesDefaultFeatures = false;
           }
           {
+            name = "translator";
+            packageId = "translator";
+            rename = "shared-translator";
+            optional = true;
+            usesDefaultFeatures = false;
+            features = [ "unix" ];
+          }
+          {
             name = "translator-contract";
             packageId = "translator-contract";
             optional = true;
             usesDefaultFeatures = false;
           }
+          {
+            name = "translator-serving";
+            packageId = "translator-serving";
+            optional = true;
+            usesDefaultFeatures = false;
+          }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "message/datom" "harness/datom" "signal/datom" "nexus/datom" ];
-          "herdr" = [ "datom" "dep:serde" "dep:serde_json" "dep:translator-contract" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "message/datom" "harness/datom" "loom/datom" "signal/datom" "nexus/datom" ];
+          "herdr" = [ "datom" "dep:serde" "dep:serde_json" "dep:translator-contract" "translator-contract/process" "dep:shared-translator" "shared-translator/text" "dep:translator-serving" "translator-serving/text" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" "herdr" ];
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.0.2";
+        version = "1.1.0";
         edition = "2021";
         crateBin = [
           {
@@ -341,6 +361,12 @@ rec {
           {
             name = "capsule-nexus-wire";
             packageId = "capsule-nexus-wire";
+          }
+          {
+            name = "harness-nexus-library";
+            packageId = "harness-nexus-library";
+            rename = "harness";
+            usesDefaultFeatures = false;
           }
           {
             name = "nexus";
@@ -378,8 +404,8 @@ rec {
         ];
         devDependencies = [
           {
-            name = "harness";
-            packageId = "harness";
+            name = "loom";
+            packageId = "loom";
           }
           {
             name = "message";
@@ -400,7 +426,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.0.2";
+        version = "1.1.0";
         edition = "2021";
         crateBin = [
           {
@@ -479,8 +505,14 @@ rec {
             packageId = "datom-codec";
           }
           {
-            name = "harness";
-            packageId = "harness";
+            name = "harness-nexus-library";
+            packageId = "harness-nexus-library";
+            rename = "harness";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "loom";
+            packageId = "loom";
           }
           {
             name = "message";
@@ -505,7 +537,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.0.2";
+        version = "1.1.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -555,8 +587,14 @@ rec {
         ];
         devDependencies = [
           {
-            name = "harness";
-            packageId = "harness";
+            name = "harness-nexus-library";
+            packageId = "harness-nexus-library";
+            rename = "harness";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "loom";
+            packageId = "loom";
           }
           {
             name = "message";
@@ -965,11 +1003,17 @@ rec {
         };
         resolvedDefaultFeatures = [ "alloc" "async-await" "async-await-macro" "channel" "futures-channel" "futures-io" "futures-macro" "futures-sink" "io" "memchr" "sink" "slab" "std" ];
       };
-      "harness" = rec {
-        crateName = "harness";
-        version = "1.0.2";
-        edition = "2021";
-        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/harness; };
+      "harness-nexus-library" = rec {
+        crateName = "harness-nexus-library";
+        version = "1.0.0";
+        edition = "2024";
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/harness-nexus-library";
+          rev = "27361f3ccf8345594edf3b77c151d8095f2c6984";
+          sha256 = "0b47k8y926nzflhailzjx605mh8fyl2g1ry2nz6igrydzfjrq46a";
+        };
+        libName = "harness";
         dependencies = [
           {
             name = "datom-codec";
@@ -996,7 +1040,7 @@ rec {
         features = {
           "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" ];
       };
       "hashbrown" = rec {
         crateName = "hashbrown";
@@ -1142,6 +1186,39 @@ rec {
           "value-bag" = [ "dep:value-bag" ];
         };
       };
+      "loom" = rec {
+        crateName = "loom";
+        version = "1.1.0";
+        edition = "2021";
+        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
+        dependencies = [
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+            optional = true;
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "signal";
+            packageId = "signal";
+            usesDefaultFeatures = false;
+          }
+        ];
+        features = {
+          "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" ];
+        };
+        resolvedDefaultFeatures = [ "datom" "default" ];
+      };
       "memchr" = rec {
         crateName = "memchr";
         version = "2.8.3";
@@ -1181,7 +1258,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.0.2";
+        version = "1.1.0";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [
@@ -2796,6 +2873,12 @@ rec {
             usesDefaultFeatures = false;
           }
           {
+            name = "nix";
+            packageId = "nix";
+            optional = true;
+            features = [ "fs" "poll" "process" "signal" ];
+          }
+          {
             name = "protos";
             packageId = "protos";
             optional = true;
@@ -2807,6 +2890,12 @@ rec {
             features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
           }
           {
+            name = "rustix";
+            packageId = "rustix";
+            optional = true;
+            features = [ "process" ];
+          }
+          {
             name = "signal";
             packageId = "signal";
             usesDefaultFeatures = false;
@@ -2816,7 +2905,7 @@ rec {
           "datom" = [ "dep:datom-codec" "dep:protos" ];
           "process" = [ "dep:nix" "dep:rustix" ];
         };
-        resolvedDefaultFeatures = [ "datom" "default" ];
+        resolvedDefaultFeatures = [ "datom" "default" "process" ];
       };
       "translator-serving" = rec {
         crateName = "translator-serving";

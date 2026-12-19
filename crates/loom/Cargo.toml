@@ -1,12 +1,12 @@
 [package]
-name = "harness"
-version = "1.0.2"
+name = "loom"
+version = "1.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-# A stand-in for the harness library, which another Notion declares; it holds
-# `SessionId` and `Launch`, as the Capsule's contracts import them.
+# A stand-in for the Loom contract, which another Notion declares; it holds
+# `ThreadName`, as the Capsule's contracts import it.
 [features]
 default = []
 datom = ["dep:datom-codec", "dep:protos", "signal/datom"]

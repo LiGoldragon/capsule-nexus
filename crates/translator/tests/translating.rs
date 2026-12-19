@@ -211,8 +211,10 @@ fn a_prompt_is_carried_whole_to_the_nexus_and_its_answer_written_back() {
 #[test]
 fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
     use capsule::signal::{
-        Directory, Harness, Input, Label, Model, Output, Pane, PaneId, Session, Start_Data,
+        Directory, Harness, Input, Model, Output, Pane, PaneId, QuintupleEffort, Session,
+        Start_Data,
     };
+    use loom::{Aspect, Domain, Faculty, ThreadName};
     let fixture = Fixture::new();
     let nexus = fixture.nexus("capsule.sock", |call: public_call::Input| {
         let public_call::Input::Call(call) = call;
@@ -220,9 +222,12 @@ fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
             call.public_input.0,
             Input::Start(Start_Data {
                 session: Session("main".into()),
-                label: Label("{ Design Capsule }".into()),
+                thread_name: ThreadName {
+                    domain: Domain("Capsule".into()),
+                    aspect: Aspect::Spiritual(Faculty("Design".into())),
+                },
                 harness: Harness::Claude,
-                model: Model::Fable,
+                model: Model::Fable(QuintupleEffort::ExtraHigh),
                 directory: Directory("/home/li/primary".into()),
                 launch_option: None,
             })
@@ -236,7 +241,7 @@ fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
         fixture.request(
             Endpoint::Public,
             TextLane::PublicText,
-            "Start.{ main «{ Design Capsule }» Claude Fable /home/li/primary None }"
+            "Start.{ main { Capsule Spiritual.Design } Claude Fable.ExtraHigh /home/li/primary None }"
         ),
         ["Started.{ main 3 }"]
     );
@@ -249,18 +254,18 @@ fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
 #[test]
 fn every_meta_input_is_carried_whole_to_the_nexus() {
     use capsule::meta::{Input, Output, Set};
-    use capsule::signal::{Herdr, Latest, Model, ModelId};
+    use capsule::signal::{Herdr, Latest, Milliseconds, ModelId, Program};
     for (text, set) in [
         (
-            "Configure.Herdr./usr/bin/herdr",
-            Set::Herdr(Herdr("/usr/bin/herdr".into())),
+            "Configure.Herdr.{ /usr/bin/herdr 120000 }",
+            Set::Herdr(Herdr {
+                program: Program("/usr/bin/herdr".into()),
+                milliseconds: Milliseconds(120_000),
+            }),
         ),
         (
-            "Configure.Latest.{ Astra gpt-6.4-astra }",
-            Set::Latest(Latest {
-                model: Model::Astra,
-                model_id: ModelId("gpt-6.4-astra".into()),
-            }),
+            "Configure.Latest.Astra.gpt-6.4-astra",
+            Set::Latest(Latest::Astra(ModelId("gpt-6.4-astra".into()))),
         ),
     ] {
         let fixture = Fixture::new();
@@ -288,9 +293,10 @@ fn every_meta_input_is_carried_whole_to_the_nexus() {
 #[test]
 fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
     use capsule::signal::{
-        Directory, Harness, Input, Label, Model, Output, Pane, PaneId, Session, Start_Data,
+        Directory, Harness, Input, Model, Output, Pane, PaneId, Session, SextupleEffort, Start_Data,
     };
     use harness::{Launch, SessionId};
+    use loom::{Aspect, Domain, Faculty, ThreadName};
     for (text, launch) in [
         ("Some.Begin.abc-1", Launch::Begin(SessionId("abc-1".into()))),
         (
@@ -306,9 +312,12 @@ fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
                 call.public_input.0,
                 Input::Start(Start_Data {
                     session: Session("main".into()),
-                    label: Label("{ Design Capsule }".into()),
+                    thread_name: ThreadName {
+                        domain: Domain("Capsule".into()),
+                        aspect: Aspect::Somatic(Faculty("Code".into())),
+                    },
                     harness: Harness::Codex,
-                    model: Model::Sol,
+                    model: Model::Sol(SextupleEffort::Ultra),
                     directory: Directory("/work".into()),
                     launch_option: Some(expected),
                 })
@@ -322,7 +331,9 @@ fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
             fixture.request(
                 Endpoint::Public,
                 TextLane::PublicText,
-                &format!("Start.{{ main «{{ Design Capsule }}» Codex Sol /work {text} }}")
+                &format!(
+                    "Start.{{ main {{ Capsule Somatic.Code }} Codex Sol.Ultra /work {text} }}"
+                )
             ),
             ["Started.{ main 3 }"],
             "{launch:?}"

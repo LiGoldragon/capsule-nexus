@@ -14,16 +14,33 @@ extern crate alloc;
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 #[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
-pub struct Herdr(pub alloc::string::String);
+pub struct Program(pub alloc::string::String);
 #[cfg(feature = "datom")]
 #[rustfmt::skip]
-impl datom_codec::Keying for Herdr {
+impl datom_codec::Keying for Program {
     fn as_word(&self) -> &str {
         datom_codec::Keying::as_word(&self.0)
     }
     fn from_word(word: &str) -> Self {
         Self(datom_codec::Keying::from_word(word))
     }
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Milliseconds(pub i64);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub struct Herdr {
+    pub program: Program,
+    pub milliseconds: Milliseconds,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -78,24 +95,6 @@ pub struct Pane {
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
 #[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
-pub struct Label(pub alloc::string::String);
-#[cfg(feature = "datom")]
-#[rustfmt::skip]
-impl datom_codec::Keying for Label {
-    fn as_word(&self) -> &str {
-        datom_codec::Keying::as_word(&self.0)
-    }
-    fn from_word(word: &str) -> Self {
-        Self(datom_codec::Keying::from_word(word))
-    }
-}
-#[rustfmt::skip]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[cfg_attr(
-    feature = "datom",
-    derive(datom_codec::Datomizable, datom_codec::Compositional)
-)]
-#[rkyv(derive(PartialEq, Eq, PartialOrd, Ord))]
 pub struct Directory(pub alloc::string::String);
 #[cfg(feature = "datom")]
 #[rustfmt::skip]
@@ -123,15 +122,42 @@ pub enum Harness {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub enum QuintupleEffort {
+    Low,
+    Medium,
+    High,
+    ExtraHigh,
+    Max,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
+pub enum SextupleEffort {
+    Low,
+    Medium,
+    High,
+    ExtraHigh,
+    Max,
+    Ultra,
+}
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Model {
-    Fable,
-    Opus,
-    Sonnet,
-    Haiku,
-    Astra,
-    Sol,
-    Luna,
-    Terra,
+    Fable(QuintupleEffort),
+    Opus(QuintupleEffort),
+    Sonnet(QuintupleEffort),
+    Haiku(QuintupleEffort),
+    Astra(SextupleEffort),
+    Sol(SextupleEffort),
+    Luna(QuintupleEffort),
+    Terra(SextupleEffort),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -157,9 +183,15 @@ impl datom_codec::Keying for ModelId {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
-pub struct Latest {
-    pub model: Model,
-    pub model_id: ModelId,
+pub enum Latest {
+    Fable(ModelId),
+    Opus(ModelId),
+    Sonnet(ModelId),
+    Haiku(ModelId),
+    Astra(ModelId),
+    Sol(ModelId),
+    Luna(ModelId),
+    Terra(ModelId),
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -184,7 +216,7 @@ pub enum Key {
 pub struct Known {
     pub pane: Pane,
     pub harness: Harness,
-    pub label_option: core::option::Option<Label>,
+    pub thread_name_option: core::option::Option<loom::ThreadName>,
     pub model_option: core::option::Option<Model>,
 }
 #[rustfmt::skip]
@@ -195,7 +227,7 @@ pub struct Known {
 )]
 pub struct Start_Data {
     pub session: Session,
-    pub label: Label,
+    pub thread_name: loom::ThreadName,
     pub harness: Harness,
     pub model: Model,
     pub directory: Directory,
@@ -251,6 +283,7 @@ pub enum Output {
     Unpressed(i64),
     Unclosed(i64),
     Unlisted(i64),
+    Unlaunchable,
     Unobserved(nexus::Unobserved),
 }
 #[rustfmt::skip]
@@ -297,8 +330,8 @@ impl Answerable for Input {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(5067382532377267407i64),
-    &[::nexus::DIGEST, ::message::signal::DIGEST, ::harness::DIGEST],
+    ::signal::ContractDigest(5043139078374176710i64),
+    &[::nexus::DIGEST, ::message::signal::DIGEST, ::harness::DIGEST, ::loom::DIGEST],
 );
 #[rustfmt::skip]
 impl ::signal::Contracted for Input {

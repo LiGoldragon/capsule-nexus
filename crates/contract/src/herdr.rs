@@ -1,20 +1,20 @@
 //! Every word herdr is called by, and every word it answers with: the
 //! translator's alone. An emission is one herdr process call,
-//! `<Herdr> --session <session> <verb…>`, run and waited on. What herdr
-//! answered is read into a type of this module's own, turned into the
-//! outcome the Nexus matches on, and dropped. A call has no time limit: no
-//! setting gives one.
+//! `<Program> --session <session> <verb…>`, made as a
+//! [`translator_contract::ProcessCall`] within the Milliseconds the Herdr
+//! configures, and emitted. What herdr answered is read into a type of this
+//! module's own, turned into the outcome the Nexus matches on, and dropped.
 //!
 //! How a herdr call ends:
 //! - herdr exits `0`: the emission's own outcome, read from its reply where
 //!   the outcome carries something;
-//! - herdr exits other than `0`: the emission's `Un…` outcome, carrying
-//!   herdr's exit status, and no other number;
+//! - herdr exits with a code other than `0`: the emission's `Un…` outcome,
+//!   carrying herdr's exit status, and no other number;
 //! - herdr cannot be run: no outcome, `Unobserved.Rejected.Unadmitted`, as
 //!   nothing was done;
-//! - herdr exits `0` with a reply that cannot be read, or is ended by a
-//!   signal: no outcome, `Unobserved.Unanswered`, as the call may have been
-//!   made.
+//! - herdr outlasts its Milliseconds and is killed, exits `0` with a reply
+//!   that cannot be read, or is ended by a signal: no outcome,
+//!   `Unobserved.Unanswered`, as the call may have been made.
 //!
 //! Each `emit` returns the outcome or the `Unobserved`, and the shared
 //! translator serving answers the Nexus with the same.
@@ -24,15 +24,21 @@ use crate::emission::{
     Emitted, Listing_Data, Outcome, PaneClose_Data, PaneReport_Data, Pressing_Data, Prompting_Data,
     Reporting_Data, SendKeys_Data, Starting_Data, WorkspaceCreate_Data,
 };
-use crate::signal::{Harness, Herdr, Key, Known, Label, Model, Pane, PaneId, Session};
-use crate::EVERY_MODEL;
+use crate::signal::{
+    Harness, Herdr, Key, Known, Model, Pane, PaneId, QuintupleEffort, Session, SextupleEffort,
+};
 use datom_codec::Datomizable;
 use harness::Launch;
-use nexus::{Rejection, Unobserved};
-use protos::{Protosizable, Textualizable};
+use loom::ThreadName;
+use nexus::Unobserved;
+use protos::{Compactable, Protosizable};
 use serde::Deserialize;
-use std::process::Stdio;
-use translator_contract::Emittable;
+use shared_translator::{decode, encode};
+use translator_contract::{
+    Argument, Arguments, Bounds, Emittable, OutputLimit, ProcessCall, Program, StandardInput,
+    Timeout,
+};
+use translator_serving::{Budgeting, ValidTextBudget};
 
 /// The source herdr is told its pane's metadata comes from.
 const METADATA_SOURCE: &str = "capsule";
@@ -40,10 +46,10 @@ const METADATA_SOURCE: &str = "capsule";
 /// The longest an agent's name may be: herdr's own limit.
 const AGENT_NAME_LENGTH: usize = 32;
 
-/// What a call is made of: the herdr program, the session it is for and the
-/// arguments after the session.
+/// What a call is made of: the herdr it is made with, the session it is for
+/// and the arguments after the session.
 struct Call<'a> {
-    program: &'a Herdr,
+    herdr: &'a Herdr,
     session: &'a Session,
     arguments: Vec<String>,
 }
@@ -56,19 +62,33 @@ enum Ending {
 }
 
 impl Call<'_> {
-    /// Runs herdr and waits for it; its standard output when it exits zero.
-    fn run(&self) -> Result<Vec<u8>, Ending> {
-        let output = std::process::Command::new(&self.program.0)
-            .arg("--session")
-            .arg(&self.session.0)
-            .args(&self.arguments)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|_| Ending::Unobserved(Unobserved::Rejected(Rejection::Unadmitted)))?;
-        if output.status.success() {
-            return Ok(output.stdout);
+    /// The call, as a process call within the herdr's Milliseconds. herdr's
+    /// output is not bounded, as no setting gives a limit: it is the largest
+    /// there is.
+    fn process_call(&self) -> ProcessCall {
+        let words = ["--session", self.session.0.as_str()]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(self.arguments.iter().cloned());
+        ProcessCall {
+            program: Program(self.herdr.program.0.clone()),
+            arguments: Arguments(words.map(Argument).collect()),
+            standard_input: StandardInput::Null,
+            bounds: Bounds {
+                timeout: Timeout(self.herdr.milliseconds.0),
+                output_limit: OutputLimit(i64::MAX),
+            },
         }
-        Err(match output.status.code() {
+    }
+
+    /// Runs herdr and waits for it, no longer than its Milliseconds; its
+    /// standard output when it exits zero.
+    fn run(&self) -> Result<Vec<u8>, Ending> {
+        let returned = self.process_call().emit().map_err(Ending::Unobserved)?;
+        if returned.status.success() {
+            return Ok(returned.stdout);
+        }
+        Err(match returned.status.code() {
             Some(code) => Ending::Exited(i64::from(code)),
             None => Ending::Unobserved(Unobserved::Unanswered),
         })
@@ -94,6 +114,12 @@ fn ended<Outcome>(
     }
 }
 
+/// The value written as its datom on one line, as herdr takes a label: the
+/// canonical text expands vertically.
+fn on_one_line<Value: Datomizable>(value: &Value) -> String {
+    value.datomize(Vec::new()).protosize().compact()
+}
+
 fn arguments(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
@@ -114,6 +140,17 @@ impl Harness {
             _ => None,
         }
     }
+
+    /// The words the harness's own command line takes an effort by.
+    fn effort_words(&self, effort: &SextupleEffort) -> Vec<String> {
+        match self {
+            Harness::Claude => vec!["--effort".to_owned(), effort.word().to_owned()],
+            Harness::Codex => vec![
+                "-c".to_owned(),
+                format!("model_reasoning_effort={}", effort.word()),
+            ],
+        }
+    }
 }
 
 impl Key {
@@ -130,34 +167,95 @@ impl Key {
     }
 }
 
-impl Model {
-    /// The lowercase word the model is written as in an agent's name. The
-    /// words are written here and nowhere else; [`Model::of_word`] reads one
-    /// back through this.
+/// Every effort there is, the sextuple's: the quintuple's are among them.
+const EVERY_EFFORT: [SextupleEffort; 6] = [
+    SextupleEffort::Low,
+    SextupleEffort::Medium,
+    SextupleEffort::High,
+    SextupleEffort::ExtraHigh,
+    SextupleEffort::Max,
+    SextupleEffort::Ultra,
+];
+
+impl From<&QuintupleEffort> for SextupleEffort {
+    fn from(effort: &QuintupleEffort) -> Self {
+        match effort {
+            QuintupleEffort::Low => SextupleEffort::Low,
+            QuintupleEffort::Medium => SextupleEffort::Medium,
+            QuintupleEffort::High => SextupleEffort::High,
+            QuintupleEffort::ExtraHigh => SextupleEffort::ExtraHigh,
+            QuintupleEffort::Max => SextupleEffort::Max,
+        }
+    }
+}
+
+impl SextupleEffort {
+    /// The word the harnesses call the effort by, on their command lines and
+    /// in an agent's name. The words are written here and nowhere else;
+    /// [`SextupleEffort::of_word`] reads one back through this.
     fn word(&self) -> &'static str {
         match self {
-            Model::Fable => "fable",
-            Model::Opus => "opus",
-            Model::Sonnet => "sonnet",
-            Model::Haiku => "haiku",
-            Model::Astra => "astra",
-            Model::Sol => "sol",
-            Model::Luna => "luna",
-            Model::Terra => "terra",
+            SextupleEffort::Low => "low",
+            SextupleEffort::Medium => "medium",
+            SextupleEffort::High => "high",
+            SextupleEffort::ExtraHigh => "xhigh",
+            SextupleEffort::Max => "max",
+            SextupleEffort::Ultra => "ultra",
         }
     }
 
     fn of_word(word: &str) -> Option<Self> {
-        EVERY_MODEL
+        EVERY_EFFORT
             .iter()
-            .find(|model| model.word() == word)
+            .find(|effort| effort.word() == word)
             .cloned()
     }
 }
 
-/// The name an agent is started under: its kind, a dash, its model's word,
-/// a dash, and its pane's id lowercased with every character outside
-/// `[a-z0-9_-]` made a dash, cut to herdr's limit.
+impl Model {
+    /// The effort the model carries, as the sextuple's.
+    fn effort(&self) -> SextupleEffort {
+        match self {
+            Model::Fable(effort)
+            | Model::Opus(effort)
+            | Model::Sonnet(effort)
+            | Model::Haiku(effort)
+            | Model::Luna(effort) => effort.into(),
+            Model::Astra(effort) | Model::Sol(effort) | Model::Terra(effort) => effort.clone(),
+        }
+    }
+
+    /// The lowercase head of the model's datom: `Fable.ExtraHigh` is
+    /// `fable`. No second table of the models is written: the datom codec
+    /// knows them.
+    fn head(&self) -> String {
+        let text = encode(self);
+        let head = text.split('.').next().unwrap_or(&text);
+        head.to_lowercase()
+    }
+
+    /// The model a lowercase head and an effort word name, read back through
+    /// the datom codec: `fable` and `xhigh` are `Fable.ExtraHigh`. `None` for
+    /// a head no model has, an effort word no effort has, or an effort the
+    /// model does not have.
+    fn of_words(head: &str, effort_word: &str) -> Option<Self> {
+        let effort = SextupleEffort::of_word(effort_word)?;
+        let mut characters = head.chars();
+        let first = characters.next()?;
+        let text = format!(
+            "{}{}.{}",
+            first.to_uppercase(),
+            characters.as_str(),
+            encode(&effort)
+        );
+        decode::<Model>(&text, &mut ValidTextBudget::MAXIMUM.budget()).ok()
+    }
+}
+
+/// The name an agent is started under: its kind, its model's lowercase head,
+/// its effort's word, and its pane's id lowercased with every character
+/// outside `[a-z0-9_-]` made a dash, each joined by a dash and cut to herdr's
+/// limit.
 fn agent_name(harness: &Harness, model: &Model, pane: &Pane) -> String {
     let identity: String = pane
         .pane_id
@@ -176,23 +274,30 @@ fn agent_name(harness: &Harness, model: &Model, pane: &Pane) -> String {
             }
         })
         .collect();
-    format!("{}-{}-{identity}", harness.kind(), model.word())
-        .chars()
-        .take(AGENT_NAME_LENGTH)
-        .collect()
+    format!(
+        "{}-{}-{}-{identity}",
+        harness.kind(),
+        model.head(),
+        model.effort().word()
+    )
+    .chars()
+    .take(AGENT_NAME_LENGTH)
+    .collect()
 }
 
 /// The model an agent's name carries, when it is the shape the Capsule gives
-/// it, `<kind>-<model>-…` with the kind of the agent; `None` for an agent
-/// started outside the Capsule.
+/// it, `<kind>-<model>-<effort>-…` with the kind of the agent; `None` for an
+/// agent started outside the Capsule.
 fn model_of_name(harness: &Harness, name: &str) -> Option<Model> {
     let rest = name.strip_prefix(harness.kind())?.strip_prefix('-')?;
-    let (word, _pane) = rest.split_once('-')?;
-    Model::of_word(word)
+    let (head, rest) = rest.split_once('-')?;
+    let (effort_word, _pane) = rest.split_once('-')?;
+    Model::of_words(head, effort_word)
 }
 
 /// The words a Launch adds to the harness's own command line, after the
-/// model: what each harness takes to begin or resume a session.
+/// model and its effort: what each harness takes to begin or resume a
+/// session.
 fn launch_words(harness: &Harness, launch: &Launch) -> Vec<String> {
     match (harness, launch) {
         (Harness::Claude, Launch::Begin(session)) => {
@@ -204,7 +309,8 @@ fn launch_words(harness: &Harness, launch: &Launch) -> Vec<String> {
         (Harness::Codex, Launch::Resume(session)) => {
             vec!["resume".to_owned(), session.0.clone()]
         }
-        // Codex takes no id to begin a session: it makes its own.
+        // Codex takes no id to begin a session: the Nexus answers such a
+        // Start Unlaunchable and never emits it.
         (Harness::Codex, Launch::Begin(_)) => Vec::new(),
     }
 }
@@ -275,7 +381,8 @@ impl HerdrAgents {
     }
 
     /// Each agent that runs a harness the Nexus knows, as the pane it is in;
-    /// its model is the one its name carries, when the Capsule named it.
+    /// its model and effort are the ones its name carries, and its thread's
+    /// name the one its label decodes to, when the Capsule named them.
     fn into_known(self, session: &Session) -> Vec<Known> {
         self.agents
             .into_iter()
@@ -291,10 +398,9 @@ impl HerdrAgents {
                         pane_id: PaneId(agent.pane_id),
                     },
                     harness,
-                    label_option: agent
-                        .display_agent
-                        .filter(|label| !label.is_empty())
-                        .map(Label),
+                    thread_name_option: agent.display_agent.as_deref().and_then(|label| {
+                        decode::<ThreadName>(label, &mut ValidTextBudget::MAXIMUM.budget()).ok()
+                    }),
                     model_option,
                 })
             })
@@ -307,7 +413,7 @@ impl Emittable for WorkspaceCreate_Data {
 
     fn emit(&self) -> Result<Creating_Data, Unobserved> {
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.session,
             arguments: arguments(&[
                 "workspace",
@@ -315,7 +421,7 @@ impl Emittable for WorkspaceCreate_Data {
                 "--cwd",
                 &self.directory.0,
                 "--label",
-                &self.label.0,
+                &on_one_line(&self.thread_name),
                 "--no-focus",
             ]),
         };
@@ -332,7 +438,7 @@ impl Emittable for PaneReport_Data {
 
     fn emit(&self) -> Result<Reporting_Data, Unobserved> {
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.pane.session,
             arguments: arguments(&[
                 "pane",
@@ -341,7 +447,7 @@ impl Emittable for PaneReport_Data {
                 "--source",
                 METADATA_SOURCE,
                 "--display-agent",
-                &self.label.0,
+                &on_one_line(&self.thread_name),
             ]),
         };
         ended(
@@ -368,11 +474,12 @@ impl Emittable for AgentStart_Data {
             "--model",
             &self.model_id.0,
         ]);
+        words.extend(self.harness.effort_words(&self.model.effort()));
         if let Some(launch) = &self.launch_option {
             words.extend(launch_words(&self.harness, launch));
         }
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.pane.session,
             arguments: words,
         };
@@ -387,9 +494,9 @@ impl Emittable for AgentPrompt_Data {
     type Outcome = <Self as Emitted>::Outcome;
 
     fn emit(&self) -> Result<Prompting_Data, Unobserved> {
-        let message = self.message.datomize(Vec::new()).protosize().textualize();
+        let message = encode(&self.message);
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.pane.session,
             arguments: arguments(&["agent", "prompt", &self.pane.pane_id.0, &message]),
         };
@@ -407,7 +514,7 @@ impl Emittable for SendKeys_Data {
         let mut words = arguments(&["pane", "send-keys", &self.pane.pane_id.0]);
         words.extend(self.key_vector.iter().map(|key| key.name().to_owned()));
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.pane.session,
             arguments: words,
         };
@@ -423,7 +530,7 @@ impl Emittable for PaneClose_Data {
 
     fn emit(&self) -> Result<Closing_Data, Unobserved> {
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.pane.session,
             arguments: arguments(&["pane", "close", &self.pane.pane_id.0]),
         };
@@ -439,7 +546,7 @@ impl Emittable for AgentList_Data {
 
     fn emit(&self) -> Result<Listing_Data, Unobserved> {
         let call = Call {
-            program: &self.herdr,
+            herdr: &self.herdr,
             session: &self.session,
             arguments: arguments(&["agent", "list"]),
         };

@@ -17,7 +17,7 @@ pub struct WorkspaceCreate_Data {
     pub herdr: super::signal::Herdr,
     pub session: super::signal::Session,
     pub directory: super::signal::Directory,
-    pub label: super::signal::Label,
+    pub thread_name: loom::ThreadName,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
@@ -28,7 +28,7 @@ pub struct WorkspaceCreate_Data {
 pub struct PaneReport_Data {
     pub herdr: super::signal::Herdr,
     pub pane: super::signal::Pane,
-    pub label: super::signal::Label,
+    pub thread_name: loom::ThreadName,
 }
 #[rustfmt::skip]
 #[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
