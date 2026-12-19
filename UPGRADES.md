@@ -1,5 +1,16 @@
 # Upgrades
 
+## 1.2.3 — harness-nexus-library 1.0.2
+
+**A revision: nothing on the wire or in the file changes, and a 1.2.2 peer
+still greets.** The public socket greets with `-3614506294519479433` and the
+meta socket with `7445254433655848084`, both exactly as in 1.2.2 (checked by
+printing `capsule::signal::DIGEST` and `capsule::meta::DIGEST` of this build).
+The configuration file is read as it is.
+
+- **harness-nexus-library 1.0.2 (`1baa0d9`)**, in place of 1.0.1 (`276bfa6`).
+  Its Ethos is unchanged, so the greetings did not move.
+
 ## 1.2.2 — from the tranche 2 audit (A1, Codex finding 13)
 
 **A revision: nothing on the wire or in the file changes, and a 1.2.1 peer

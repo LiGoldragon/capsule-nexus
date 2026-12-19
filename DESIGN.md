@@ -1,4 +1,4 @@
-# Capsule Nexus 1.2.2
+# Capsule Nexus 1.2.3
 
 ## One Nexus, one translator
 
