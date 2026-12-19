@@ -15,6 +15,8 @@ pub mod matrix;
 #[path = "generated/emission.rs"]
 pub mod emission;
 
+pub mod effort;
+
 #[cfg(feature = "herdr")]
 pub mod herdr;
 

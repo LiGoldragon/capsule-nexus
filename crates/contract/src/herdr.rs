@@ -19,14 +19,13 @@
 //! Each `emit` returns the outcome or the `Unobserved`, and the shared
 //! translator serving answers the Nexus with the same.
 
+use crate::effort::CODEX_EFFORT_CONFIGURATION_KEY;
 use crate::emission::{
     AgentList_Data, AgentPrompt_Data, AgentStart_Data, Closing_Data, Creating_Data, Emission,
     Emitted, Listing_Data, Outcome, PaneClose_Data, PaneReport_Data, Pressing_Data, Prompting_Data,
     Reporting_Data, SendKeys_Data, Starting_Data, WorkspaceCreate_Data,
 };
-use crate::signal::{
-    Harness, Herdr, Key, Known, Model, Pane, PaneId, QuintupleEffort, Session, SextupleEffort,
-};
+use crate::signal::{Harness, Herdr, Key, Known, Model, Pane, PaneId, Session, SextupleEffort};
 use datom_codec::Datomizable;
 use harness::Launch;
 use loom::ThreadName;
@@ -143,7 +142,7 @@ impl Harness {
             Harness::Claude => vec!["--effort".to_owned(), effort.word().to_owned()],
             Harness::Codex => vec![
                 "-c".to_owned(),
-                format!("model_reasoning_effort={}", effort.word()),
+                format!("{CODEX_EFFORT_CONFIGURATION_KEY}={}", effort.word()),
             ],
         }
     }
@@ -163,64 +162,7 @@ impl Key {
     }
 }
 
-/// Every effort there is, the sextuple's: the quintuple's are among them.
-const EVERY_EFFORT: [SextupleEffort; 6] = [
-    SextupleEffort::Low,
-    SextupleEffort::Medium,
-    SextupleEffort::High,
-    SextupleEffort::ExtraHigh,
-    SextupleEffort::Max,
-    SextupleEffort::Ultra,
-];
-
-impl From<&QuintupleEffort> for SextupleEffort {
-    fn from(effort: &QuintupleEffort) -> Self {
-        match effort {
-            QuintupleEffort::Low => SextupleEffort::Low,
-            QuintupleEffort::Medium => SextupleEffort::Medium,
-            QuintupleEffort::High => SextupleEffort::High,
-            QuintupleEffort::ExtraHigh => SextupleEffort::ExtraHigh,
-            QuintupleEffort::Max => SextupleEffort::Max,
-        }
-    }
-}
-
-impl SextupleEffort {
-    /// The word the harnesses call the effort by, on their command lines and
-    /// in an agent's name. The words are written here and nowhere else;
-    /// [`SextupleEffort::of_word`] reads one back through this.
-    fn word(&self) -> &'static str {
-        match self {
-            SextupleEffort::Low => "low",
-            SextupleEffort::Medium => "medium",
-            SextupleEffort::High => "high",
-            SextupleEffort::ExtraHigh => "xhigh",
-            SextupleEffort::Max => "max",
-            SextupleEffort::Ultra => "ultra",
-        }
-    }
-
-    fn of_word(word: &str) -> Option<Self> {
-        EVERY_EFFORT
-            .iter()
-            .find(|effort| effort.word() == word)
-            .cloned()
-    }
-}
-
 impl Model {
-    /// The effort the model carries, as the sextuple's.
-    fn effort(&self) -> SextupleEffort {
-        match self {
-            Model::Fable(effort)
-            | Model::Opus(effort)
-            | Model::Sonnet(effort)
-            | Model::Haiku(effort)
-            | Model::Luna(effort) => effort.into(),
-            Model::Astra(effort) | Model::Sol(effort) | Model::Terra(effort) => effort.clone(),
-        }
-    }
-
     /// The lowercase head of the model's datom: `Fable.ExtraHigh` is
     /// `fable`. No second table of the models is written: the datom codec
     /// knows them.

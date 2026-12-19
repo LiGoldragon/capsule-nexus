@@ -1,5 +1,31 @@
 # Upgrades
 
+## 1.2.2 — from the tranche 2 audit (A1, Codex finding 13)
+
+**A revision: nothing on the wire or in the file changes, and a 1.2.1 peer
+still greets.** The public socket greets with `-3614506294519479433` and the
+meta socket with `7445254433655848084`, both exactly as in 1.2.1 (checked by
+printing `capsule::signal::DIGEST` and `capsule::meta::DIGEST` of this build).
+The configuration file is read as it is.
+
+- **harness-nexus-library 1.0.1 (`276bfa6`)**, the diagram-strict
+  `State::after`, in place of 1.0.0 (`27361f3`). Its Ethos is unchanged, so
+  the greetings did not move.
+- **The effort words are written once, in the contract, ungated** (new
+  `crates/contract/src/effort.rs`, plain data: no `herdr`, no `datom`), so the
+  Codex Harness Nexus calls them and deletes its copy:
+  - `capsule::effort::CODEX_EFFORT_CONFIGURATION_KEY`, `"model_reasoning_effort"`,
+    the key Codex reads an effort from, in its `-c` setting and in a thread's
+    configuration;
+  - `SextupleEffort::word(&self) -> &'static str` and
+    `QuintupleEffort::word(&self) -> &'static str`;
+  - `SextupleEffort::of_word(&str) -> Option<SextupleEffort>`;
+  - `Model::effort(&self) -> SextupleEffort` and
+    `Model::effort_word(&self) -> &'static str`.
+  The translator's `herdr` module calls the same; its own copies of the words,
+  `EVERY_EFFORT`, `Model::effort` and the key are gone. The emitted herdr
+  words are the same.
+
 ## 1.2.1 — from Notion capsule-nexus 1.6.0
 
 **Move all peers together; a 1.2.0 peer does not greet.** The configuration

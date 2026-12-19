@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -342,7 +342,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         crateBin = [
           {
@@ -400,7 +400,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         crateBin = [
           {
@@ -481,7 +481,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -917,13 +917,13 @@ rec {
       };
       "harness-nexus-library" = rec {
         crateName = "harness-nexus-library";
-        version = "1.0.0";
+        version = "1.0.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/harness-nexus-library";
-          rev = "27361f3ccf8345594edf3b77c151d8095f2c6984";
-          sha256 = "0b47k8y926nzflhailzjx605mh8fyl2g1ry2nz6igrydzfjrq46a";
+          rev = "276bfa6fd6f1fb416f3993073534067a14f0d464";
+          sha256 = "1nb0d6jsv00pw3q38ci1gbap32bfpgrhays4mj8y2sg92dp3r5gn";
         };
         libName = "harness";
         dependencies = [
@@ -1100,7 +1100,7 @@ rec {
       };
       "loom" = rec {
         crateName = "loom";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
         dependencies = [
@@ -1170,7 +1170,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.2.1";
+        version = "1.2.2";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [

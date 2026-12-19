@@ -1,6 +1,6 @@
 # capsule-nexus
 
-The Capsule Nexus 1.2.1: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.2.2: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
 from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.5.0;
 nothing of 0.12 is kept but the shared serving.
