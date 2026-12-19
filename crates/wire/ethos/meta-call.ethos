@@ -1,8 +1,0 @@
-Signal
-[ :shared_translator:[ Caller ]                         ; imports
-  :crate:meta_payload:MetaInput.Input
-  :crate:meta_payload:MetaOutput.Output ]
-[ Call.{ Caller MetaInput } ]                          ; inputs
-[ Answered.MetaOutput                                  ; outputs
-  Failed.String ]
-[]                                                     ; types

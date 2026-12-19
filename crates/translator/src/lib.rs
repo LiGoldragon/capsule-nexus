@@ -10,7 +10,7 @@ impl Translator for CapsuleTranslator {
 
 #[cfg(feature = "text")]
 impl translator_serving::Translating for CapsuleTranslator {
-    type PublicCall = capsule_nexus_wire::public_call::Input;
-    type MetaCall = capsule_nexus_wire::meta_call::Input;
+    type PublicCall = capsule::signal::Input;
+    type MetaCall = capsule::meta::Input;
     type Emission = capsule::emission::Emission;
 }

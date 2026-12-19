@@ -1,6 +1,6 @@
 # capsule-nexus
 
-The Capsule Nexus 1.1.0: the Nexus that serves the panes of a Herdr session,
+The Capsule Nexus 1.1.1: the Nexus that serves the panes of a Herdr session,
 and the translator that is the only part to speak to herdr. Drawn again whole
 from Notion capsule-nexus 1.0.0, and moved to Notion capsule-nexus 1.4.0;
 nothing of 0.12 is kept but the shared serving.
@@ -22,8 +22,8 @@ capsule-meta 'Configure.Latest.Astra.gpt-6.4-astra'
 | `crates/message` | `message`: the stand-in for the message contract, `Message.[ Notice.String Question.String ]` |
 | (dependency) | `harness`: harness-nexus-library 1.0.0, the real harness library, whose `Launch.[ Begin.SessionId Resume.SessionId ]` the contract carries |
 | `crates/loom` | `loom`: the stand-in for the Loom contract, `ThreadName.{ Domain Aspect }` |
-| `crates/contract` | `capsule-contract` (lib `capsule`): the public `signal`, the `meta` signal, the `matrix` and the `emission`, each generated whole from its Ethos; under `herdr`, every word herdr is called by |
-| `crates/wire` | the call envelopes, the Nexus's name and sockets, the configuration file's name and its reading and writing |
+| `crates/contract` | `capsule-contract` (lib `capsule`): the public `signal`, the `meta` signal, the `matrix` and the `emission`, each generated whole from its Ethos, and each call itself; under `herdr`, every word herdr is called by and the translator's identity envelope for the signal (nothing wrapped) |
+| `crates/wire` | the Nexus's name and sockets, the configuration file's name and its reading and writing |
 | `crates/daemon` | the Nexus: the Matrix (the Configuration alone) behind a mutex, answered over the two sockets, every effect an emission |
 | `crates/translator` | `CapsuleTranslator` and the bins `capsule`, `capsule-meta`, `capsule-translator`, `capsule-pair`, `capsule-place` and `capsule-configuration` |
 

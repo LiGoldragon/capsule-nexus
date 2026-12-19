@@ -1,6 +1,0 @@
-Library
-[]                                                     ; imports
-[ Input.:capsule:signal:Input                          ; types
-  Output.:capsule:signal:Output ]
-[]                                                     ; traits
-[]                                                     ; associations

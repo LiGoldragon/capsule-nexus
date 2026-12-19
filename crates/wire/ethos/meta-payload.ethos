@@ -1,6 +1,0 @@
-Library
-[]                                                     ; imports
-[ Input.:capsule:meta:Input                            ; types
-  Output.:capsule:meta:Output ]
-[]                                                     ; traits
-[]                                                     ; associations

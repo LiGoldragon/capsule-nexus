@@ -1,5 +1,28 @@
 # Upgrades
 
+## 1.1.1 — the signal comes in nothing wrapped
+
+**Move all peers together; a 1.1.0 peer does not greet.** The Matrix format
+and the contracts' Ethos are unchanged; every member is 1.1.1 (audit 2).
+
+- **The Capsule's own envelope is gone.** `Call.{ Caller PublicInput }`
+  answered `Answered.<output> | Failed.String` no longer stands between the
+  translator and the Nexus: the call is `capsule::signal::Input` on the public
+  socket and `capsule::meta::Input` on the meta socket, answered by their own
+  `Output`. The wire crate's four Ethos files, their four generated modules and
+  `exchange.rs` are removed. The translator's `Enveloping` (the caller dropped)
+  and `Answered` (always `Ok`) are the identity, in `crates/contract` under
+  `herdr`, as Communication Nexus does it.
+- **Greetings.** The public socket greets with `4665067373384797199` and the
+  meta socket with `-5079629120090245485`: the digests of the signal itself.
+  The 1.1.0 greetings (`-4786689020765508702`, `-5702562799808329670`), and
+  every earlier one, are refused with the new digest.
+- **What remains.** The shared libraries' `Enveloping`, `Answered` and
+  `Caller` stay as they are (translator-contract, translator-serving and
+  nexus-serving are at their pins): listener, belief-nexus, orchestrate and
+  capsule 0.12.8 read the Caller for ownership, so removing them there waits on
+  design.
+
 ## 1.1.0 — from Notion capsule-nexus 1.4.0
 
 **Move all peers together; a 1.0.x peer does not greet, and a 1.0

@@ -51,7 +51,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-contract"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "datom-codec",
  "harness-nexus-library",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-daemon"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-translator"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "capsule-nexus-wire",
@@ -108,20 +108,14 @@ dependencies = [
 
 [[package]]
 name = "capsule-nexus-wire"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "capsule-contract",
  "datom-codec",
- "harness-nexus-library",
- "loom",
- "message",
- "nexus",
  "nexus-exchange",
  "protos",
- "rkyv",
  "signal",
  "translator",
- "translator-contract",
 ]
 
 [[package]]
@@ -319,7 +313,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "loom"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "datom-codec",
  "protos",
@@ -344,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "message"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "datom-codec",
  "protos",

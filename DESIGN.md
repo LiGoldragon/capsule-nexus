@@ -1,4 +1,4 @@
-# Capsule Nexus 1.1.0
+# Capsule Nexus 1.1.1
 
 ## One Nexus, one translator
 
@@ -19,6 +19,19 @@ generated together into `crates/contract/src/generated/`. The `Message` they
 carry is declared by `crates/message` and the `ThreadName` by `crates/loom`:
 stand-ins for those contracts. The `Launch` comes from harness-nexus-library
 1.0.0, the real harness library.
+
+## The signal comes in nothing wrapped
+
+Between the translator and the Nexus the call is the signal itself:
+`capsule::signal::Input` on the public socket and `capsule::meta::Input` on
+the meta socket, each answered by its own `Output`. The Capsule has no
+envelope of its own and no `Failed.String`. The shared translator library
+still asks every Nexus for an `Enveloping` and an `Answered`; the Capsule's
+are the identity (`enveloped` drops the caller and returns the input;
+`answered` is always `Ok`), implemented in `crates/contract` under `herdr`,
+where the generated types are owned. Each socket greets with the digest of
+its contract: the public one with `signal::DIGEST`, the meta one with
+`meta::DIGEST`. The Nexus never reads a caller.
 
 ## The Matrix
 

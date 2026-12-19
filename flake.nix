@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus 1.1.0 — the Nexus that holds the Matrix and its translator that holds herdr";
+  description = "Capsule Nexus 1.1.1 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -114,12 +114,6 @@
                 { declaration = ./crates/contract/ethos/meta.ethos; committed = ./crates/contract/src/generated/meta.rs; }
                 { declaration = ./crates/contract/ethos/matrix.ethos; committed = ./crates/contract/src/generated/matrix.rs; }
                 { declaration = ./crates/contract/ethos/emission.ethos; committed = ./crates/contract/src/generated/emission.rs; }
-              ];
-              wire = [
-                { declaration = ./crates/wire/ethos/public-call.ethos; committed = ./crates/wire/src/public_call.rs; }
-                { declaration = ./crates/wire/ethos/public-payload.ethos; committed = ./crates/wire/src/public_payload.rs; }
-                { declaration = ./crates/wire/ethos/meta-call.ethos; committed = ./crates/wire/src/meta_call.rs; }
-                { declaration = ./crates/wire/ethos/meta-payload.ethos; committed = ./crates/wire/src/meta_payload.rs; }
               ];
             };
             checkGroup = crate: declarations:

@@ -16,7 +16,7 @@ use capsule::signal::{
 };
 use capsule::CompleteConfiguration;
 use capsule_nexus_wire::configuration::ConfigurationFile;
-use capsule_nexus_wire::{public_call, public_payload, CapsuleNexus, ValidAdmission};
+use capsule_nexus_wire::{CapsuleNexus, ValidAdmission};
 use harness::Launch;
 use nexus_serving::{
     EmissionLane, Emitting, MetaAnswering, PeerAdmitting, PublicServing, Reply,
@@ -321,17 +321,13 @@ impl<Carrying: Emitter> capsule::meta::Answering for Capsule<Carrying> {
 
 impl<Carrying: Emitter> MetaAnswering for Capsule<Carrying> {
     type Component = CapsuleNexus;
-    type Query = capsule_nexus_wire::meta_call::Input;
-    type Response = capsule_nexus_wire::meta_call::Output;
+    type Query = capsule::meta::Input;
+    type Response = capsule::meta::Output;
     type State = Infallible;
     type Change = Infallible;
 
     fn answer(&self, query: Self::Query) -> Reply<Self::Response, Infallible, Infallible> {
-        let capsule_nexus_wire::meta_call::Input::Call(call) = query;
-        let output = capsule::meta::Answerable::answer(&call.meta_input.0, self);
-        Reply::Once(capsule_nexus_wire::meta_call::Output::Answered(
-            capsule_nexus_wire::meta_payload::Output(output),
-        ))
+        Reply::Once(capsule::meta::Answerable::answer(&query, self))
     }
 
     fn subscribed(frame: Frame<Infallible, Infallible>) -> Self::Response {
@@ -354,8 +350,8 @@ impl<Carrying: Emitter> PeerAdmitting for Capsule<Carrying> {
 
 impl<Carrying: Emitter> PublicServing for Capsule<Carrying> {
     type Component = CapsuleNexus;
-    type Query = public_call::Input;
-    type Response = public_call::Output;
+    type Query = capsule::signal::Input;
+    type Response = Output;
     type Output = Output;
     type State = Infallible;
     type Change = Infallible;
@@ -372,10 +368,9 @@ impl<Carrying: Emitter> PublicServing for Capsule<Carrying> {
         &self,
         _authority: &(),
         _caller: &Caller,
-        query: public_call::Input,
+        query: capsule::signal::Input,
     ) -> Option<((), capsule::signal::Input)> {
-        let public_call::Input::Call(call) = query;
-        Some(((), call.public_input.0))
+        Some(((), query))
     }
 
     fn answer(
@@ -391,8 +386,8 @@ impl<Carrying: Emitter> PublicServing for Capsule<Carrying> {
         true
     }
 
-    fn answered(output: Output) -> public_call::Output {
-        public_call::Output::Answered(public_payload::Output(output))
+    fn answered(output: Output) -> Output {
+        output
     }
 
     fn subscribed(frame: Frame<Infallible, Infallible>) -> Output {

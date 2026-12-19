@@ -4,7 +4,6 @@
 //! on both text lanes. The Nexus here is a socket that answers one call.
 
 use capsule_nexus_translator::CapsuleTranslator;
-use capsule_nexus_wire::{meta_call, meta_payload, public_call, public_payload};
 use shared_translator::placement::Place;
 use shared_translator::{
     FrameCapacity, FrameReading, FrameWriting, Restorable, Signal, Signalizable,
@@ -161,11 +160,9 @@ impl Drop for Fixture {
 fn ordinary_text_is_read_into_an_input_and_its_output_written_back_as_text() {
     use capsule::signal::{Input, Output, Session};
     let fixture = Fixture::new();
-    let nexus = fixture.nexus("capsule.sock", |call: public_call::Input| {
-        let public_call::Input::Call(call) = call;
-        assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
-        assert_eq!(call.public_input.0, Input::List(Session("main".into())));
-        public_call::Output::Answered(public_payload::Output(Output::Listed(vec![])))
+    let nexus = fixture.nexus("capsule.sock", |call: capsule::signal::Input| {
+        assert_eq!(call, Input::List(Session("main".into())));
+        Output::Listed(vec![])
     });
     assert_eq!(
         fixture.request(Endpoint::Public, TextLane::PublicText, "List.main"),
@@ -190,10 +187,9 @@ fn a_prompt_is_carried_whole_to_the_nexus_and_its_answer_written_back() {
         message: Message::Notice("The fix is landed.".into()),
     });
     let carried = prompt.clone();
-    let nexus = fixture.nexus("capsule.sock", move |call: public_call::Input| {
-        let public_call::Input::Call(call) = call;
-        assert_eq!(call.public_input.0, carried);
-        public_call::Output::Answered(public_payload::Output(Output::Unprompted(3)))
+    let nexus = fixture.nexus("capsule.sock", move |call: capsule::signal::Input| {
+        assert_eq!(call, carried);
+        Output::Unprompted(3)
     });
     assert_eq!(
         fixture.request(
@@ -216,10 +212,9 @@ fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
     };
     use loom::{Aspect, Domain, Faculty, ThreadName};
     let fixture = Fixture::new();
-    let nexus = fixture.nexus("capsule.sock", |call: public_call::Input| {
-        let public_call::Input::Call(call) = call;
+    let nexus = fixture.nexus("capsule.sock", |call: capsule::signal::Input| {
         assert_eq!(
-            call.public_input.0,
+            call,
             Input::Start(Start_Data {
                 session: Session("main".into()),
                 thread_name: ThreadName {
@@ -232,10 +227,10 @@ fn a_start_is_read_into_its_variants_and_its_pane_written_back() {
                 launch_option: None,
             })
         );
-        public_call::Output::Answered(public_payload::Output(Output::Started(Pane {
+        Output::Started(Pane {
             session: Session("main".into()),
             pane_id: PaneId("3".into()),
-        })))
+        })
     });
     assert_eq!(
         fixture.request(
@@ -270,15 +265,11 @@ fn every_meta_input_is_carried_whole_to_the_nexus() {
     ] {
         let fixture = Fixture::new();
         let configured = Output::Configured(set.clone());
-        let nexus = fixture.nexus("capsule-meta.sock", move |call: meta_call::Input| {
-            let meta_call::Input::Call(call) = call;
-            assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
-            assert_eq!(call.meta_input.0, Input::Configure(set));
-            meta_call::Output::Answered(meta_payload::Output(Output::Configured(
-                match call.meta_input.0 {
-                    Input::Configure(set) => set,
-                },
-            )))
+        let nexus = fixture.nexus("capsule-meta.sock", move |call: capsule::meta::Input| {
+            assert_eq!(call, Input::Configure(set));
+            Output::Configured(match call {
+                Input::Configure(set) => set,
+            })
         });
         assert_eq!(
             fixture.request(Endpoint::Meta, TextLane::MetaText, text),
@@ -306,10 +297,9 @@ fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
     ] {
         let fixture = Fixture::new();
         let expected = launch.clone();
-        let nexus = fixture.nexus("capsule.sock", move |call: public_call::Input| {
-            let public_call::Input::Call(call) = call;
+        let nexus = fixture.nexus("capsule.sock", move |call: capsule::signal::Input| {
             assert_eq!(
-                call.public_input.0,
+                call,
                 Input::Start(Start_Data {
                     session: Session("main".into()),
                     thread_name: ThreadName {
@@ -322,10 +312,10 @@ fn a_starts_launch_is_read_as_its_option_of_begin_or_resume() {
                     launch_option: Some(expected),
                 })
             );
-            public_call::Output::Answered(public_payload::Output(Output::Started(Pane {
+            Output::Started(Pane {
                 session: Session("main".into()),
                 pane_id: PaneId("3".into()),
-            })))
+            })
         });
         assert_eq!(
             fixture.request(

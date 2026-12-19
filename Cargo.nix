@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -342,7 +342,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         crateBin = [
           {
@@ -426,7 +426,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         crateBin = [
           {
@@ -537,7 +537,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -562,12 +562,6 @@ rec {
             optional = true;
           }
           {
-            name = "rkyv";
-            packageId = "rkyv";
-            usesDefaultFeatures = false;
-            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
-          }
-          {
             name = "signal";
             packageId = "signal";
             usesDefaultFeatures = false;
@@ -578,32 +572,6 @@ rec {
             rename = "shared-translator";
             usesDefaultFeatures = false;
             features = [ "unix" ];
-          }
-          {
-            name = "translator-contract";
-            packageId = "translator-contract";
-            usesDefaultFeatures = false;
-          }
-        ];
-        devDependencies = [
-          {
-            name = "harness-nexus-library";
-            packageId = "harness-nexus-library";
-            rename = "harness";
-            usesDefaultFeatures = false;
-          }
-          {
-            name = "loom";
-            packageId = "loom";
-          }
-          {
-            name = "message";
-            packageId = "message";
-          }
-          {
-            name = "nexus";
-            packageId = "nexus";
-            usesDefaultFeatures = false;
           }
         ];
         features = {
@@ -1188,7 +1156,7 @@ rec {
       };
       "loom" = rec {
         crateName = "loom";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
         dependencies = [
@@ -1258,7 +1226,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.1.0";
+        version = "1.1.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [
