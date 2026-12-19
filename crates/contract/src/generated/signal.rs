@@ -193,6 +193,13 @@ pub struct Latest {
     feature = "datom",
     derive(datom_codec::Datomizable, datom_codec::Compositional)
 )]
+pub struct Latests(pub alloc::vec::Vec<Latest>);
+#[rustfmt::skip]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "datom",
+    derive(datom_codec::Datomizable, datom_codec::Compositional)
+)]
 pub enum Key {
     Escape,
     Enter,
@@ -324,7 +331,7 @@ impl Answerable for Input {
 }
 #[rustfmt::skip]
 pub const DIGEST: ::signal::ContractDigest = ::signal::Handshake::composed(
-    ::signal::ContractDigest(-663980972862077864i64),
+    ::signal::ContractDigest(4416176199254173908i64),
     &[::nexus::DIGEST, ::message::signal::DIGEST, ::harness::DIGEST, ::loom::DIGEST],
 );
 #[rustfmt::skip]

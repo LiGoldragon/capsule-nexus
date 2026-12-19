@@ -1,4 +1,4 @@
-# Capsule Nexus 1.2.0
+# Capsule Nexus 1.2.1
 
 ## One Nexus, one translator
 
@@ -36,7 +36,7 @@ its contract: the public one with `signal::DIGEST`, the meta one with
 ## The Matrix
 
 One value behind a mutex: the `Configuration` (the `Herdr`, a program and the
-milliseconds a call of it may take, and the `Latest`s it holds, each a `Model`
+milliseconds a call of it may take, and the `Latests` it holds, each `Latest` a `Model`
 and its id), and nothing else. Herdr is the master of the
 panes: the Nexus holds none. A `List` answers what the translator's `Listing`
 holds, as it is; the model of each agent is read back from the name herdr
@@ -84,7 +84,10 @@ and Change are `Infallible`. Nobody is kept out of the public socket.
 The one setting on the meta socket is `Configure`: `Herdr` or `Latest` (a new
 `Latest` replaces the old of its model's variant: the others are retained and
 the new one is pushed). A `Latest` is looked up by the variant of its model
-alone, its effort not read. The Nexus reads `capsule-configuration.signal` in its place's
+alone, its effort not read; `Latests`, in the contract beside `Model` and
+`Latest`, holds both (`model_id_of_model_variant`,
+`with_latest_replacing_model_variant`), written once for every Nexus that
+brings it in. The Nexus reads `capsule-configuration.signal` in its place's
 state directory once, at start, before it binds, and exits non-zero without
 it, and starts with whatever `Latest`s it holds; a Start whose model has none
 is answered `Unlaunchable` before any emission, reading nothing from the

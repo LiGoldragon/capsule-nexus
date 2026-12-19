@@ -178,7 +178,11 @@ impl<Carrying: Emitter> Capsule<Carrying> {
     }
 
     fn model_id(&self, model: &capsule::signal::Model) -> Option<ModelId> {
-        self.matrix().configuration.model_id(model).cloned()
+        self.matrix()
+            .configuration
+            .latests
+            .model_id_of_model_variant(model)
+            .cloned()
     }
 
     /// A Start that stops after its pane was made closes the pane, whatever
@@ -311,7 +315,13 @@ impl<Carrying: Emitter> capsule::meta::Answering for Capsule<Carrying> {
         let mut matrix = self.matrix();
         let changed = match set {
             Set::Herdr(herdr) => matrix.configuration.with_herdr(herdr.clone()),
-            Set::Latest(latest) => matrix.configuration.with_latest(latest.clone()),
+            Set::Latest(latest) => Configuration {
+                herdr: matrix.configuration.herdr.clone(),
+                latests: matrix
+                    .configuration
+                    .latests
+                    .with_latest_replacing_model_variant(latest.clone()),
+            },
         };
         self.held
             .configuration_file

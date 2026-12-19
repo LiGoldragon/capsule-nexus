@@ -23,7 +23,7 @@ mod translating;
 
 use harness::Launch;
 use matrix::Configuration;
-use signal::{Harness, Herdr, Latest, Model, ModelId};
+use signal::{Harness, Herdr, Latest, Latests, Model, ModelId};
 
 impl Harness {
     /// Whether the harness takes this launch: Codex takes no id to begin a
@@ -34,39 +34,39 @@ impl Harness {
     }
 }
 
-impl Configuration {
+impl Latests {
     /// The id a Model is started with: the Latest of its variant, its effort
-    /// not read, or none when the configuration holds no Latest for it.
-    pub fn model_id(&self, model: &Model) -> Option<&ModelId> {
-        self.latest_vector
+    /// not read, or none when no Latest is held for it.
+    pub fn model_id_of_model_variant(&self, model: &Model) -> Option<&ModelId> {
+        self.0
             .iter()
             .find(|latest| std::mem::discriminant(&latest.model) == std::mem::discriminant(model))
             .map(|latest| &latest.model_id)
     }
 
-    /// This configuration with its herdr replaced.
-    pub fn with_herdr(&self, herdr: Herdr) -> Self {
-        Self {
-            herdr,
-            latest_vector: self.latest_vector.clone(),
-        }
-    }
-
-    /// This configuration with the Latest of its model's variant replaced:
-    /// the others are retained and the new one is pushed.
-    pub fn with_latest(&self, latest: Latest) -> Self {
-        let mut latest_vector: Vec<Latest> = self
-            .latest_vector
+    /// These Latests with the Latest of the new one's model variant replaced:
+    /// the others are retained and the new one is pushed, so one Latest is
+    /// held for a variant.
+    pub fn with_latest_replacing_model_variant(&self, latest: Latest) -> Self {
+        let mut held: Vec<Latest> = self
+            .0
             .iter()
             .filter(|held| {
                 std::mem::discriminant(&held.model) != std::mem::discriminant(&latest.model)
             })
             .cloned()
             .collect();
-        latest_vector.push(latest);
+        held.push(latest);
+        Self(held)
+    }
+}
+
+impl Configuration {
+    /// This configuration with its herdr replaced.
+    pub fn with_herdr(&self, herdr: Herdr) -> Self {
         Self {
-            herdr: self.herdr.clone(),
-            latest_vector,
+            herdr,
+            latests: self.latests.clone(),
         }
     }
 }

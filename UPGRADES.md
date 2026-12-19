@@ -1,5 +1,32 @@
 # Upgrades
 
+## 1.2.1 — from Notion capsule-nexus 1.6.0
+
+**Move all peers together; a 1.2.0 peer does not greet.** The configuration
+file is unchanged and is read as it is: the same values archive to the same
+bytes under 1.2.0 and 1.2.1 (checked: the 1.2.0 tool's file for one
+configuration is byte-identical to the 1.2.1 tool's, and 1.2.1 reads it), and
+the `Configuration` datom is written as before. Nothing converts it.
+
+- **`Latests.⟦Latest⟧` is declared in the signal**, beside `Model` and
+  `Latest`, and the Matrix's `Configuration` is `{ Herdr Latests }`
+  (`matrix.ethos` imports `signal:[ Herdr Latests ]`), in place of
+  `{ Herdr ⟦Latest⟧ }`. In Rust, `Configuration::latest_vector` is
+  `Configuration::latests`, a `Latests(pub Vec<Latest>)`.
+- **The two lookups are written once, on `Latests`**, in the contract:
+  `model_id_of_model_variant(&self, &Model) -> Option<&ModelId>` (a Model's
+  id by its variant, its effort not read) and
+  `with_latest_replacing_model_variant(&self, Latest) -> Latests` (the Latest
+  of that variant replaced, the others retained, the new one pushed).
+  `Configuration::model_id` and `Configuration::with_latest` are gone; the
+  daemon calls these. The Codex Harness Nexus calls them too, on the
+  `Latests` its own Configuration holds.
+- **Greetings.** The signal's digest moves with the new type, and the meta
+  digest with it. The public socket greets with `-3614506294519479433` and the
+  meta socket with `7445254433655848084`. The 1.2.0 greetings
+  (`3492370245616432822`, `4982095968807819833`) are refused with the new
+  digest.
+
 ## 1.2.0 — from Notion capsule-nexus 1.5.0
 
 **Move all peers together; a 1.1 peer does not greet, and a 1.1 configuration

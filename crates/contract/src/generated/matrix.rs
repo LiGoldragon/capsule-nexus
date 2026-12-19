@@ -15,5 +15,5 @@ extern crate alloc;
 )]
 pub struct Configuration {
     pub herdr: super::signal::Herdr,
-    pub latest_vector: alloc::vec::Vec<super::signal::Latest>,
+    pub latests: super::signal::Latests,
 }

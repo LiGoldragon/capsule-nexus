@@ -41,5 +41,6 @@ Signal
     Terra.SextupleEffort ]
   ModelId.String
   Latest.{ Model ModelId }
+  Latests.⟦Latest⟧
   Key.[ Escape Enter Tab Up Down ControlC ]
   Known.{ Pane Harness Option<ThreadName> Option<Model> } ]

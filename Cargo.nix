@@ -257,7 +257,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -342,7 +342,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         crateBin = [
           {
@@ -400,7 +400,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         crateBin = [
           {
@@ -481,7 +481,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -1100,7 +1100,7 @@ rec {
       };
       "loom" = rec {
         crateName = "loom";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
         dependencies = [
@@ -1170,7 +1170,7 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.2.0";
+        version = "1.2.1";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
         dependencies = [
