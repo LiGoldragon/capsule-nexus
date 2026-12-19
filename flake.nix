@@ -1,5 +1,5 @@
 {
-  description = "Capsule Nexus 1.2.3 — the Nexus that holds the Matrix and its translator that holds herdr";
+  description = "Capsule Nexus 1.2.4 — the Nexus that holds the Matrix and its translator that holds herdr";
 
   inputs = {
     base.url = "github:LiGoldragon/build-base";
@@ -86,12 +86,6 @@
             # Local imports are resolved across the declarations of one crate.
             # Keep each filename: Ethos maps its stem to its Rust namespace.
             contractGroups = {
-              message = [
-                { declaration = ./crates/message/ethos/signal.ethos; committed = ./crates/message/src/generated/signal.rs; }
-              ];
-              loom = [
-                { declaration = ./crates/loom/ethos/library.ethos; committed = ./crates/loom/src/generated/library.rs; }
-              ];
               contract = [
                 { declaration = ./crates/contract/ethos/signal.ethos; committed = ./crates/contract/src/generated/signal.rs; }
                 { declaration = ./crates/contract/ethos/meta.ethos; committed = ./crates/contract/src/generated/meta.rs; }

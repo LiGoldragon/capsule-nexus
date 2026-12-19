@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/message", "crates/loom", "crates/contract", "crates/wire", "crates/daemon", "crates/translator"]
+members = ["crates/contract", "crates/wire", "crates/daemon", "crates/translator"]
 resolver = "2"
 
 [workspace.package]
@@ -9,6 +9,10 @@ rust-version = "1.89"
 [workspace.dependencies]
 # The harness library, vision harness-nexus 1.2.0: Launch and SessionId; library 1.0.1.
 harness = { package = "harness-nexus-library", git = "https://github.com/LiGoldragon/harness-nexus-library", rev = "1baa0d911f8ce018edc860c225a91ca54b4902e9", default-features = false }
+# The message contract and the Loom's library, Message Nexus 0.1.0: Message
+# and ThreadName.
+message = { git = "https://github.com/LiGoldragon/message-nexus", rev = "2192306ef1e1ab3716307fce382aa509b62f86fa" }
+loom = { git = "https://github.com/LiGoldragon/message-nexus", rev = "2192306ef1e1ab3716307fce382aa509b62f86fa" }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "f95dddeecaddf1a2ce9314e653c68862cc575e4d" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "e1d7e966f5c2fbaa62c6fa543f1717f461eaa2a3" }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "f8483cd7f8ad45ccf4067768bc8999a6b3ecfa6f", default-features = false }

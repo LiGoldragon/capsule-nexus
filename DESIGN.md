@@ -1,4 +1,4 @@
-# Capsule Nexus 1.2.3
+# Capsule Nexus 1.2.4
 
 ## One Nexus, one translator
 
@@ -16,9 +16,13 @@ flowchart LR
 
 The contracts are `crates/contract/ethos/{signal,meta,matrix,emission}.ethos`,
 generated together into `crates/contract/src/generated/`. The `Message` they
-carry is declared by `crates/message` and the `ThreadName` by `crates/loom`:
-stand-ins for those contracts. The `Launch` comes from harness-nexus-library
-1.0.0, the real harness library.
+carry is the message contract's, `message::signal::Message.[ Order.Letter
+Question.Letter Verbatim.Letter Paraphrased.Letter Notice.Letter
+Result.Letter ]` with `Letter.{ Sender RequestId String }`, and the
+`ThreadName` is the Loom's library's, `loom::ThreadName.{ Domain Aspect }`:
+both the crates of message-nexus 0.1.0 (`2192306`), where the Loom's library
+is held until the Loom has a repository. The `Launch` comes from
+harness-nexus-library 1.0.2, the real harness library.
 
 ## The signal comes in nothing wrapped
 
@@ -73,6 +77,17 @@ place that says so, and a Start it refuses is `Unlaunchable`, before any
 emission. The thread's name is given to
 herdr written as its datom on one line (`{ Capsule Spiritual.Design }`), as
 `--label` of the workspace and `--display-agent` of the pane's metadata.
+`AgentPrompt` gives herdr the `Message` written as its canonical datom, the
+kind, then the sender, the id and the text, as the prompt of `agent prompt`;
+the canonical text expands vertically, so the prompt spans lines:
+
+```datom
+Notice.{
+  { Loom
+    Spiritual.Higher }
+  k7Ph
+  «The fix is landed.» }
+```
 
 ## Sockets, bounds, configuration
 

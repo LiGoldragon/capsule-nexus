@@ -1,6 +1,6 @@
 [package]
 name = "capsule-contract"
-version = "1.2.3"
+version = "1.2.4"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -18,9 +18,9 @@ datom = ["dep:datom-codec", "dep:protos", "message/datom", "harness/datom", "loo
 herdr = ["datom", "dep:serde", "dep:serde_json", "dep:translator-contract", "translator-contract/process", "dep:shared-translator", "shared-translator/text", "dep:translator-serving", "translator-serving/text"]
 
 [dependencies]
-message = { path = "../message" }
+message.workspace = true
 harness.workspace = true
-loom = { path = "../loom" }
+loom.workspace = true
 nexus.workspace = true
 signal.workspace = true
 datom-codec = { workspace = true, optional = true }

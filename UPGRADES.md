@@ -1,5 +1,40 @@
 # Upgrades
 
+## 1.2.4 — the real message contract and the Loom's library, from message-nexus
+
+**Move all peers together; a 1.2.3 peer does not greet.** The configuration
+file is unchanged and is read as it is: nothing in the Matrix moves, so this
+is a revision. The public socket greets with `3201765465725208255` and the
+meta socket with `-5205579676146819623` (checked by printing
+`capsule::signal::DIGEST` and `capsule::meta::DIGEST` of this build), in
+place of `-3614506294519479433` and `7445254433655848084`, which are refused
+with the new digest.
+
+- **The stand-in crates `crates/message` and `crates/loom` are gone.** The
+  contract takes `message` 0.1.0 and `loom` 1.2.0 from message-nexus
+  (`github.com/LiGoldragon/message-nexus`, rev
+  `2192306ef1e1ab3716307fce382aa509b62f86fa`), Notion message-nexus 0.1.0,
+  through the workspace dependencies; its `datom` feature turns on theirs.
+- **`Message` is the real one**: `Message.[ Order.Letter Question.Letter
+  Verbatim.Letter Paraphrased.Letter Notice.Letter Result.Letter ]`,
+  `Letter.{ Sender RequestId String }`, in place of the stand-in's
+  `Notice.String` and `Question.String`. A `Prompt` reads
+  `Prompt.{ { main 3 } Notice.{ { Loom Spiritual.Higher } k7Ph «The fix is
+  landed.» } }`, and the translator writes the Message to the pane as its
+  canonical datom, as before; the real Message's canonical text spans five
+  lines (the kind, the sender, its aspect, the id, the text), where the
+  stand-in's was one. `ThreadName` is unchanged, moved whole.
+- **Greetings.** The signal's digest composes `message::signal::DIGEST`,
+  which moves with the new `Message` (and composes the Nexus's and the Loom's
+  digests); the meta digest composes the signal's and moves with it. The
+  generated contract code is unchanged (regenerated with Ethos Zero 41,
+  `ab7a180`, byte-identical).
+- **Pins.** message-nexus `2192306`; harness-nexus-library 1.0.2
+  (`1baa0d9`), signal `f8483cd`, nexus `7708f8f`, datom-codec `f95ddde`,
+  protos `e1d7e96`, translator `ec49803` (shared) and `1c5c8f1` (client,
+  serving, contract), as before; message-nexus holds the same signal, nexus,
+  datom-codec and protos, so the lock keeps one of each.
+
 ## 1.2.3 — harness-nexus-library 1.0.2
 
 **A revision: nothing on the wire or in the file changes, and a 1.2.2 peer

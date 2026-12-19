@@ -83,26 +83,6 @@ rec {
       # File a bug if you depend on any for non-debug work!
       debug = internal.debugCrate { inherit packageId; };
     };
-    "loom" = rec {
-      packageId = "loom";
-      build = internal.buildRustCrateWithFeatures {
-        packageId = "loom";
-      };
-
-      # Debug support which might change between releases.
-      # File a bug if you depend on any for non-debug work!
-      debug = internal.debugCrate { inherit packageId; };
-    };
-    "message" = rec {
-      packageId = "message";
-      build = internal.buildRustCrateWithFeatures {
-        packageId = "message";
-      };
-
-      # Debug support which might change between releases.
-      # File a bug if you depend on any for non-debug work!
-      debug = internal.debugCrate { inherit packageId; };
-    };
   };
 
 
@@ -257,7 +237,7 @@ rec {
       };
       "capsule-contract" = rec {
         crateName = "capsule-contract";
-        version = "1.2.3";
+        version = "1.2.4";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/contract; };
         libName = "capsule";
@@ -342,7 +322,7 @@ rec {
       };
       "capsule-nexus-daemon" = rec {
         crateName = "capsule-nexus-daemon";
-        version = "1.2.3";
+        version = "1.2.4";
         edition = "2021";
         crateBin = [
           {
@@ -400,7 +380,7 @@ rec {
       };
       "capsule-nexus-translator" = rec {
         crateName = "capsule-nexus-translator";
-        version = "1.2.3";
+        version = "1.2.4";
         edition = "2021";
         crateBin = [
           {
@@ -481,7 +461,7 @@ rec {
       };
       "capsule-nexus-wire" = rec {
         crateName = "capsule-nexus-wire";
-        version = "1.2.3";
+        version = "1.2.4";
         edition = "2021";
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/wire; };
         libName = "capsule_nexus_wire";
@@ -1100,9 +1080,14 @@ rec {
       };
       "loom" = rec {
         crateName = "loom";
-        version = "1.2.3";
+        version = "1.2.0";
         edition = "2021";
-        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/loom; };
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/message-nexus";
+          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
+          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+        };
         dependencies = [
           {
             name = "datom-codec";
@@ -1170,14 +1155,28 @@ rec {
       };
       "message" = rec {
         crateName = "message";
-        version = "1.2.3";
+        version = "0.1.0";
         edition = "2021";
-        src = lib.cleanSourceWith { filter = sourceFilter;  src = ./crates/message; };
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/message-nexus";
+          rev = "2192306ef1e1ab3716307fce382aa509b62f86fa";
+          sha256 = "1gpjqnb0zi0fa5hslq0gbc6v802ym805kjsxvrac9lnpmgxpbkb3";
+        };
         dependencies = [
           {
             name = "datom-codec";
             packageId = "datom-codec";
             optional = true;
+          }
+          {
+            name = "loom";
+            packageId = "loom";
+          }
+          {
+            name = "nexus";
+            packageId = "nexus";
+            usesDefaultFeatures = false;
           }
           {
             name = "protos";
@@ -1197,7 +1196,7 @@ rec {
           }
         ];
         features = {
-          "datom" = [ "dep:datom-codec" "dep:protos" "signal/datom" ];
+          "datom" = [ "dep:datom-codec" "dep:protos" "loom/datom" "signal/datom" "nexus/datom" ];
         };
         resolvedDefaultFeatures = [ "datom" "default" ];
       };
