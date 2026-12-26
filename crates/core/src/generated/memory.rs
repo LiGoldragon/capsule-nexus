@@ -40,5 +40,5 @@ pub struct PendingCreation {
 )]
 pub enum Answer {
     Succeeded,
-    Failed(signal_capsule_nexus::MatrixRefusal),
+    MatrixRefusal(signal_capsule_nexus::MatrixRefusal),
 }

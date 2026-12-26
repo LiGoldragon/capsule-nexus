@@ -89,7 +89,6 @@ configure() {
   fi
   "$meta" "$name" "Configure.HerdrPath.$herdr"
   "$meta" "$name" 'Configure.CallTimeout.30000'
-  "$meta" "$name" 'Configure.OutputLimit.1048576'
   "$meta" "$name" 'Configure.TextBudget.{ 1048576 64 }' | tee "$base/$name-translator-ready.out"
   "$meta" "$name" 'Configure.StartTimeout.60000'
   "$meta" "$name" 'Configure.Polling.100'

@@ -12,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use translator_contract::{
-    Bounds, Emittable, OutputLimit, Program as ContractProgram, Timeout as ProcessTimeout,
+    Emittable, Milliseconds, Program as ContractProgram, Timeout as ProcessTimeout,
 };
 
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(0);
@@ -61,10 +61,7 @@ impl Fixture {
     fn herdr_within(&self, timeout: i64, verb: Verb) -> HerdrCall {
         HerdrCall {
             program: ContractProgram(self.executable.to_string_lossy().into_owned()),
-            bounds: Bounds {
-                timeout: ProcessTimeout(timeout),
-                output_limit: OutputLimit(64 * 1024),
-            },
+            process_timeout: ProcessTimeout(Milliseconds(timeout)),
             herdr: Herdr {
                 session: Session("main".into()),
                 verb,
@@ -95,7 +92,7 @@ impl Drop for Fixture {
 
 /// Emits as the Capsule's translator does.
 fn execute(herdr: &HerdrCall) -> ExternalOutcome {
-    herdr.emit()
+    herdr.emit().expect("the Herdr outcome is observed")
 }
 
 const SUCCESS_SCRIPT: &str = r#"
@@ -143,7 +140,7 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
             value: Value("one two".into()),
         }],
     })));
-    assert!(matches!(created, ExternalOutcome::Created(_)));
+    assert!(matches!(created, ExternalOutcome::Pane(_)));
     assert_eq!(
         fixture.arguments(),
         [
@@ -172,12 +169,12 @@ fn production_execute_covers_every_external_verb_and_exact_argv() {
         command: Command {
             agent_name: AgentName("probe".into()),
             agent_kind: AgentKind::Codex,
-            executable: Executable::Explicit(Program("/opt/codex".into())),
+            executable: Executable::Program(Program("/opt/codex".into())),
             string_vector: vec!["--model".into(), "x y".into()],
         },
         timeout: Timeout(5_000),
     })));
-    assert_eq!(started, ExternalOutcome::Started(State::Idle));
+    assert_eq!(started, ExternalOutcome::State(State::Idle));
     assert_eq!(
         fixture.arguments(),
         [
@@ -256,7 +253,7 @@ fn production_execute_preserves_symbolic_refusal_and_process_status() {
 exit 7"#,
     );
     let outcome = execute(&fixture.herdr(Verb::PaneClose(PaneId("w:p".into()))));
-    let ExternalOutcome::Refused(refusal) = outcome else {
+    let ExternalOutcome::Refusal(refusal) = outcome else {
         panic!("typed refusal expected, got {outcome:?}");
     };
     assert_eq!(refusal.error_code.0, "agent_executable_not_allowed");
@@ -287,7 +284,7 @@ printf '%s\n' '{"id":"cli:agent:start","result":{"type":"agent_started","agent":
                 timeout: Timeout(200),
             }),
         )),
-        ExternalOutcome::Started(State::Idle)
+        ExternalOutcome::State(State::Idle)
     );
     assert!(began.elapsed() >= std::time::Duration::from_millis(70));
 

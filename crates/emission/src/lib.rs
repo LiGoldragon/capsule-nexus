@@ -17,9 +17,9 @@ mod herdr;
 impl translator_contract::Emittable for Emission {
     type Outcome = Outcome;
 
-    fn emit(&self) -> Outcome {
+    fn emit(&self) -> Result<Outcome, nexus::Unobserved> {
         match self {
-            Self::HerdrCall(call) => Outcome::ExternalOutcome(call.emit()),
+            Self::HerdrCall(call) => call.emit().map(Outcome::ExternalOutcome),
         }
     }
 }

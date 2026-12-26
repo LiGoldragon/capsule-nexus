@@ -22,14 +22,14 @@ pub(super) trait ReadingHerdr: Sized {
 
     fn created(self) -> ExternalResult<Pane> {
         self.effect(|reply| match reply {
-            ExternalOutcome::Created(pane) => Some(pane),
+            ExternalOutcome::Pane(pane) => Some(pane),
             _ => None,
         })
     }
 
     fn started(self) -> ExternalResult<State> {
         self.effect(|reply| match reply {
-            ExternalOutcome::Started(state) => Some(state),
+            ExternalOutcome::State(state) => Some(state),
             _ => None,
         })
     }
@@ -69,14 +69,14 @@ impl ReadingHerdr for EmissionResult {
     ) -> Result<T, ExternalResult<U>> {
         match self {
             Err(reason) => Err(ExternalResult::Unobserved(reason)),
-            Ok(ExternalOutcome::Refused(refusal)) => Err(ExternalResult::Refused(refusal)),
+            Ok(ExternalOutcome::Refusal(refusal)) => Err(ExternalResult::Refused(refusal)),
             Ok(reply) => take(reply).ok_or(ExternalResult::Uncertain),
         }
     }
 
     fn closed(self) -> ExternalResult<()> {
         match self {
-            Ok(ExternalOutcome::Refused(refusal)) if refusal.error_code.0 == "pane_not_found" => {
+            Ok(ExternalOutcome::Refusal(refusal)) if refusal.error_code.0 == "pane_not_found" => {
                 ExternalResult::Succeeded(())
             }
             other => other.done(),

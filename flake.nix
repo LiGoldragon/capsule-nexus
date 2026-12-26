@@ -5,7 +5,7 @@
     base.url = "github:LiGoldragon/build-base";
     # The generator that regenerates each committed contract for its check.
     ethos-zero = {
-      url = "github:LiGoldragon/ethos-zero";
+      url = "github:LiGoldragon/ethos-zero/75fa8a10689914efbead641e12c85e787e719a79";
       inputs.base.follows = "base";
     };
   };

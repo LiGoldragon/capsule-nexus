@@ -45,11 +45,11 @@ pub trait Owning {
 impl Owning for translator::Principal {
     fn owner(&self) -> Owner {
         match self {
-            translator::Principal::Login(user_id) => {
-                Owner::Login(signal_capsule_nexus::UserId(user_id.0))
+            translator::Principal::UserId(user_id) => {
+                Owner::UserId(signal_capsule_nexus::UserId(user_id.0))
             }
-            translator::Principal::Peer(peer_id) => {
-                Owner::Peer(signal_capsule_nexus::PeerId(peer_id.0.clone()))
+            translator::Principal::PeerId(peer_id) => {
+                Owner::PeerId(signal_capsule_nexus::PeerId(peer_id.0.clone()))
             }
         }
     }
@@ -187,7 +187,7 @@ impl Memory for InMemory {
             owned.attempt = attempt;
             Answer::Succeeded
         } else {
-            Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
+            Answer::MatrixRefusal(MatrixRefusal(signal_capsule_nexus::Message(
                 "attempt target is not owned".into(),
             )))
         }
@@ -226,7 +226,7 @@ impl Memory for InMemory {
 
     fn store_pending(&mut self, pending: PendingCreation) -> Answer {
         if self.pending.contains_key(&pending.creation_id) {
-            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
+            return Answer::MatrixRefusal(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is already pending".into(),
             )));
         }
@@ -236,12 +236,12 @@ impl Memory for InMemory {
 
     fn finish_created(&mut self, creation_id: &CreationId, pane: Pane) -> Answer {
         let Some(pending) = self.pending.get(creation_id).cloned() else {
-            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
+            return Answer::MatrixRefusal(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is not pending".into(),
             )));
         };
         if self.panes.contains_key(&pane) {
-            return Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
+            return Answer::MatrixRefusal(MatrixRefusal(signal_capsule_nexus::Message(
                 "created pane is already owned".into(),
             )));
         }
@@ -264,7 +264,7 @@ impl Memory for InMemory {
         if self.pending.remove(creation_id).is_some() {
             Answer::Succeeded
         } else {
-            Answer::Failed(MatrixRefusal(signal_capsule_nexus::Message(
+            Answer::MatrixRefusal(MatrixRefusal(signal_capsule_nexus::Message(
                 "creation identifier is not pending".into(),
             )))
         }
@@ -387,7 +387,9 @@ impl<M: Memory> Core<M> {
     pub fn prepare_creation(&mut self, pending: PendingCreation) -> Result<(), Outcome> {
         match self.memory.store_pending(pending) {
             Answer::Succeeded => Ok(()),
-            Answer::Failed(refusal) => Err(store_refused(refusal, StorePhase::BeforeEmission)),
+            Answer::MatrixRefusal(refusal) => {
+                Err(store_refused(refusal, StorePhase::BeforeEmission))
+            }
         }
     }
 
@@ -409,25 +411,25 @@ impl<M: Memory> Core<M> {
                                 attempt: Attempt::Settled,
                             },
                         );
-                        Ok(Outcome::Created(pane))
+                        Ok(Outcome::Pane(pane))
                     }
-                    Answer::Failed(refusal) => Ok(store_refused(
+                    Answer::MatrixRefusal(refusal) => Ok(store_refused(
                         refusal,
-                        StorePhase::Observed(ObservedEffect::Created(pane)),
+                        StorePhase::ObservedEffect(ObservedEffect::Pane(pane)),
                     )),
                 }
             }
             ExternalResult::Refused(refusal) => match self.memory.discard_pending(&creation_id) {
-                Answer::Succeeded => Ok(Outcome::Refused(refusal)),
-                Answer::Failed(matrix_refusal) => {
+                Answer::Succeeded => Ok(Outcome::Refusal(refusal)),
+                Answer::MatrixRefusal(matrix_refusal) => {
                     Ok(store_refused(matrix_refusal, StorePhase::Uncertain))
                 }
             },
             ExternalResult::Unobserved(
-                reason @ (nexus::Unobserved::Unsubmitted | nexus::Unobserved::Rejected(_)),
+                reason @ (nexus::Unobserved::Unsubmitted | nexus::Unobserved::Rejection(_)),
             ) => match self.memory.discard_pending(&creation_id) {
                 Answer::Succeeded => Err(reason),
-                Answer::Failed(matrix_refusal) => {
+                Answer::MatrixRefusal(matrix_refusal) => {
                     Ok(store_refused(matrix_refusal, StorePhase::BeforeEmission))
                 }
             },
@@ -465,13 +467,13 @@ impl<M: Memory> Core<M> {
                         self.publish(Some(&before), after);
                         Ok(Outcome::Done)
                     }
-                    Answer::Failed(refusal) => Ok(store_refused(
+                    Answer::MatrixRefusal(refusal) => Ok(store_refused(
                         refusal,
-                        StorePhase::Observed(ObservedEffect::Done),
+                        StorePhase::ObservedEffect(ObservedEffect::Done),
                     )),
                 }
             }
-            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refusal(refusal)),
             ExternalResult::Unobserved(reason) => self.complete_unobserved(&owned, reason),
             ExternalResult::Uncertain => Ok(self.retain_uncertain(&owned)),
         }
@@ -507,12 +509,12 @@ impl<M: Memory> Core<M> {
                     self.publish(Some(&before), after);
                     Ok(Outcome::Done)
                 }
-                Answer::Failed(refusal) => Ok(store_refused(
+                Answer::MatrixRefusal(refusal) => Ok(store_refused(
                     refusal,
-                    StorePhase::Observed(ObservedEffect::Done),
+                    StorePhase::ObservedEffect(ObservedEffect::Done),
                 )),
             },
-            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refusal(refusal)),
             ExternalResult::Unobserved(reason) => self.complete_unobserved(&owned, reason),
             ExternalResult::Uncertain => Ok(self.retain_uncertain(&owned)),
         }
@@ -531,7 +533,7 @@ impl<M: Memory> Core<M> {
                     Err(refusal) => {
                         return Ok(store_refused(
                             refusal,
-                            StorePhase::Observed(ObservedEffect::Listed(Vec::new())),
+                            StorePhase::ObservedEffect(ObservedEffect::Listed(Vec::new())),
                         ))
                     }
                 };
@@ -543,7 +545,7 @@ impl<M: Memory> Core<M> {
                     Err(refusal) => {
                         return Ok(store_refused(
                             refusal,
-                            StorePhase::Observed(ObservedEffect::Listed(projected)),
+                            StorePhase::ObservedEffect(ObservedEffect::Listed(projected)),
                         ))
                     }
                 };
@@ -557,13 +559,13 @@ impl<M: Memory> Core<M> {
                         }
                         Ok(Outcome::Listed(projected))
                     }
-                    Answer::Failed(refusal) => Ok(store_refused(
+                    Answer::MatrixRefusal(refusal) => Ok(store_refused(
                         refusal,
-                        StorePhase::Observed(ObservedEffect::Listed(projected)),
+                        StorePhase::ObservedEffect(ObservedEffect::Listed(projected)),
                     )),
                 }
             }
-            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refusal(refusal)),
             ExternalResult::Unobserved(reason) => Err(reason),
             ExternalResult::Uncertain => Ok(Outcome::Uncertain),
         }
@@ -651,9 +653,9 @@ impl<M: Memory> Core<M> {
                 owned,
                 Attempt::Settled,
                 Outcome::Done,
-                StorePhase::Observed(ObservedEffect::Done),
+                StorePhase::ObservedEffect(ObservedEffect::Done),
             )),
-            ExternalResult::Refused(refusal) => Ok(Outcome::Refused(refusal)),
+            ExternalResult::Refused(refusal) => Ok(Outcome::Refusal(refusal)),
             ExternalResult::Unobserved(reason) => self.complete_unobserved(owned, reason),
             ExternalResult::Uncertain => Ok(self.retain_uncertain(owned)),
         }
@@ -662,7 +664,7 @@ impl<M: Memory> Core<M> {
     fn complete_unobserved(&mut self, owned: &OwnedPane, reason: nexus::Unobserved) -> Completion {
         match reason {
             nexus::Unobserved::Unanswered => match self.retain_uncertain(owned) {
-                Outcome::StoreRefused(refusal) => Ok(Outcome::StoreRefused(refusal)),
+                Outcome::StoreRefusal(refusal) => Ok(Outcome::StoreRefusal(refusal)),
                 _ => Err(reason),
             },
             reason => Err(reason),
@@ -697,13 +699,13 @@ impl<M: Memory> Core<M> {
                 self.publish(Some(&before), after);
                 outcome
             }
-            Answer::Failed(refusal) => store_refused(refusal, phase),
+            Answer::MatrixRefusal(refusal) => store_refused(refusal, phase),
         }
     }
 }
 
 fn store_refused(matrix_refusal: MatrixRefusal, store_phase: StorePhase) -> Outcome {
-    Outcome::StoreRefused(StoreRefusal {
+    Outcome::StoreRefusal(StoreRefusal {
         matrix_refusal,
         store_phase,
     })
@@ -745,7 +747,7 @@ mod tests {
         fn refusal(&mut self, call: Call) -> Answer {
             if self.next.get() == Some(call) {
                 self.next.set(None);
-                Answer::Failed(MatrixRefusal(Message("selected test refusal".into())))
+                Answer::MatrixRefusal(MatrixRefusal(Message("selected test refusal".into())))
             } else {
                 Answer::Succeeded
             }
@@ -809,7 +811,9 @@ mod tests {
         ) -> Answer {
             if self.next.get() == Some(Call::ReconcileListing) {
                 self.next.set(None);
-                return Answer::Failed(MatrixRefusal(Message("selected test refusal".into())));
+                return Answer::MatrixRefusal(MatrixRefusal(Message(
+                    "selected test refusal".into(),
+                )));
             }
             self.memory.reconcile_listing(session, observed, protected)
         }
@@ -878,14 +882,14 @@ mod tests {
     fn pending() -> PendingCreation {
         PendingCreation {
             creation_id: creation_id(),
-            principal: translator::Principal::Login(translator::UserId(1000)),
+            principal: translator::Principal::UserId(translator::UserId(1000)),
             workspace: workspace(),
         }
     }
 
     /// The owner the pending creation's login makes.
     fn owner() -> Owner {
-        Owner::Login(signal_capsule_nexus::UserId(1000))
+        Owner::UserId(signal_capsule_nexus::UserId(1000))
     }
 
     fn seeded() -> InMemory {
@@ -908,7 +912,7 @@ mod tests {
         assert_eq!(
             core.create(creation_id(), ExternalResult::Succeeded(pane()))
                 .unwrap(),
-            Outcome::Created(pane())
+            Outcome::Pane(pane())
         );
         assert!(core.memory().owned(&pane()).expect("read").is_some());
     }
@@ -919,12 +923,12 @@ mod tests {
         core.prepare_creation(pending()).expect("pending creation");
         assert_eq!(
             core.create(creation_id(), ExternalResult::Succeeded(pane())),
-            Ok(Outcome::Created(pane()))
+            Ok(Outcome::Pane(pane()))
         );
         let owned = core.memory().owned(&pane()).expect("read").expect("owned");
         assert_eq!(owned.owner, owner());
         assert_eq!(core.preflight(&pane(), &Reach::Owned(owner())), Ok(()));
-        let peer = translator::Principal::Peer(translator::PeerId("flow".into())).owner();
+        let peer = translator::Principal::PeerId(translator::PeerId("flow".into())).owner();
         assert_eq!(
             core.preflight(&pane(), &Reach::Owned(peer)),
             Err(Outcome::Unknown(pane()))
@@ -939,7 +943,7 @@ mod tests {
         core.prepare_creation(pending()).expect("pending creation");
         assert_eq!(
             core.create(creation_id(), ExternalResult::Succeeded(pane())),
-            Ok(Outcome::Created(pane()))
+            Ok(Outcome::Pane(pane()))
         );
         assert_eq!(core.preflight(&pane(), &Reach::Every), Ok(()));
         let unrecorded = Pane {
@@ -957,7 +961,7 @@ mod tests {
         let mut core = Core::new(RefusingMemory::new(InMemory::default(), Call::StorePending));
         assert!(matches!(
             core.prepare_creation(pending()),
-            Err(Outcome::StoreRefused(StoreRefusal {
+            Err(Outcome::StoreRefusal(StoreRefusal {
                 store_phase: StorePhase::BeforeEmission,
                 ..
             }))
@@ -1029,11 +1033,11 @@ mod tests {
             core.prompt(
                 pane(),
                 Text("hello".into()),
-                ExternalResult::Unobserved(nexus::Unobserved::Rejected(
+                ExternalResult::Unobserved(nexus::Unobserved::Rejection(
                     nexus::Rejection::Unadmitted,
                 )),
             ),
-            Err(nexus::Unobserved::Rejected(nexus::Rejection::Unadmitted)),
+            Err(nexus::Unobserved::Rejection(nexus::Rejection::Unadmitted)),
         );
         assert_eq!(
             core.memory().owned(&pane()).expect("read").expect("owned"),
@@ -1077,7 +1081,7 @@ mod tests {
         let mut memory = InMemory::default();
         assert!(matches!(
             memory.store_attempt(&pane(), Attempt::Uncertain),
-            Answer::Failed(_)
+            Answer::MatrixRefusal(_)
         ));
     }
 
@@ -1096,7 +1100,7 @@ mod tests {
                 ExternalResult::Refused(refusal.clone())
             )
             .unwrap(),
-            Outcome::Refused(refusal)
+            Outcome::Refusal(refusal)
         );
     }
 
@@ -1145,8 +1149,8 @@ mod tests {
             .unwrap();
         assert!(matches!(
             outcome,
-            Outcome::StoreRefused(StoreRefusal {
-                store_phase: StorePhase::Observed(ObservedEffect::Created(_)),
+            Outcome::StoreRefusal(StoreRefusal {
+                store_phase: StorePhase::ObservedEffect(ObservedEffect::Pane(_)),
                 ..
             })
         ));
@@ -1164,7 +1168,7 @@ mod tests {
             .unwrap();
         assert!(matches!(
             outcome,
-            Outcome::StoreRefused(StoreRefusal {
+            Outcome::StoreRefusal(StoreRefusal {
                 store_phase: StorePhase::Uncertain,
                 ..
             })
@@ -1376,7 +1380,7 @@ mod tests {
             .expect("Memory gives the panes");
         assert!(matches!(
             core.close(pane(), ExternalResult::Succeeded(())).unwrap(),
-            Outcome::StoreRefused(_)
+            Outcome::StoreRefusal(_)
         ));
         assert!(matches!(
             core.list(pane().session, Protected::default(), observed(State::Idle))

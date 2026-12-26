@@ -15,7 +15,7 @@ extern crate alloc;
 )]
 pub struct HerdrCall {
     pub program: translator_contract::Program,
-    pub bounds: translator_contract::Bounds,
+    pub process_timeout: translator_contract::Timeout,
     pub herdr: Herdr,
 }
 #[rustfmt::skip]
@@ -218,12 +218,12 @@ pub struct PaneObservation {
 )]
 pub enum ExternalOutcome {
     Done,
-    Started(signal_capsule_nexus::State),
-    Created(signal_capsule_nexus::Pane),
+    State(signal_capsule_nexus::State),
+    Pane(signal_capsule_nexus::Pane),
     Panes(alloc::vec::Vec<PaneListing>),
     Agents(alloc::vec::Vec<AgentListing>),
     Workspaces(alloc::vec::Vec<WorkspaceListing>),
-    Refused(signal_capsule_nexus::Refusal),
+    Refusal(signal_capsule_nexus::Refusal),
     Uncertain,
 }
 #[rustfmt::skip]

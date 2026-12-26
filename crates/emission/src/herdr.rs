@@ -1,7 +1,7 @@
 //! The herdr call: the one function of the Capsule's one emission.
 //!
 //! An emission is the herdr command line as a typed value, with the herdr the
-//! Nexus is configured with and the bounds the call runs within. Emitting it
+//! Nexus is configured with and the timeout the call runs within. Emitting it
 //! turns it into its call, through the library, and what returned into its
 //! outcome. The words here are herdr's own: its arguments, and the JSON it
 //! answers with.
@@ -18,7 +18,8 @@ use signal_capsule_nexus::{
 };
 use std::collections::HashSet;
 use translator_contract::{
-    Argument, Arguments, Emittable, ProcessCall, ProcessOutcome, Returned, StandardInput,
+    Argument, Arguments, Emittable, Ending, ExitCode, ProcessCall, ProcessCallEnd, ProcessReturn,
+    StandardInput,
 };
 
 /// One typed herdr call: the command line the emission is, and what the
@@ -26,8 +27,8 @@ use translator_contract::{
 impl Emittable for HerdrCall {
     type Outcome = <Self as crate::generated::Emitted>::Outcome;
 
-    fn emit(&self) -> ExternalOutcome {
-        match &self.herdr.verb {
+    fn emit(&self) -> Result<ExternalOutcome, nexus::Unobserved> {
+        Ok(match &self.herdr.verb {
             Verb::WorkspaceCreate(command) => self.commanded(command),
             Verb::WorkspaceList => self.commanded(&ListArgument::Workspace),
             Verb::AgentStart(command) => self.commanded(command),
@@ -36,13 +37,13 @@ impl Emittable for HerdrCall {
             Verb::PaneClose(pane_id) => self.commanded(&PaneCloseArgument(pane_id.clone())),
             Verb::PaneList => self.commanded(&ListArgument::Pane),
             Verb::AgentList => self.commanded(&ListArgument::Agent),
-        }
+        })
     }
 }
 
 /// The one path every herdr command takes: its arguments after the one
 /// session prefix, called on the emission's herdr within the emission's
-/// bounds, and what returned decoded by the same command.
+/// timeout, and what returned decoded by the same command.
 trait Commanding {
     fn commanded<Command: ExternalCommand>(&self, command: &Command) -> ExternalOutcome;
 }
@@ -55,20 +56,20 @@ impl Commanding for HerdrCall {
             program: self.program.clone(),
             arguments: Arguments(arguments.into_iter().map(Argument).collect()),
             standard_input: StandardInput::Null,
-            bounds: self.bounds.clone(),
+            timeout: self.process_timeout,
         };
-        let returned = match call.emit() {
-            ProcessOutcome::Returned(returned) => returned,
+        let returned = match call.called() {
+            ProcessCallEnd::ProcessReturn(returned) => returned,
             failure => {
                 eprintln!("herdr client execution failed: {failure:?}");
                 // A process failure is not an observation made by herdr.
                 return ExternalOutcome::Uncertain;
             }
         };
-        if !returned.status.success() {
+        if !matches!(returned.ending, Ending::ExitCode(ExitCode(0))) {
             return refusal_or_uncertain(&returned, command.response_id());
         }
-        command.decode_success(&returned.stdout, &self.herdr.session)
+        command.decode_success(returned.standard_output.0.as_bytes(), &self.herdr.session)
     }
 }
 
@@ -101,7 +102,7 @@ impl Arguable for AgentStart_Data {
             "--pane".into(),
             self.pane_id.0.clone(),
         ];
-        if let Executable::Explicit(program) = &self.command.executable {
+        if let Executable::Program(program) = &self.command.executable {
             arguments.push("--executable".into());
             arguments.push(program.0.clone());
         }
@@ -227,28 +228,28 @@ impl ExternalCommand for ListArgument {
     }
 }
 
-fn refusal_or_uncertain(returned: &Returned, expected_id: &str) -> ExternalOutcome {
+fn refusal_or_uncertain(returned: &ProcessReturn, expected_id: &str) -> ExternalOutcome {
     // Herdr's failure contract is one JSON envelope on stderr. Stdout is the
     // success channel and is never tried as a fallback failure language.
-    let envelope = serde_json::from_slice::<ErrorEnvelope>(&returned.stderr);
+    let envelope = serde_json::from_slice::<ErrorEnvelope>(returned.standard_error.0.as_bytes());
     let Ok(envelope) = envelope else {
         eprintln!(
             "herdr refusal was not its stderr JSON contract (status={:?}, stdout_bytes={}, stderr_bytes={})",
-            returned.status.code(),
-            returned.stdout.len(),
-            returned.stderr.len(),
+            returned.ending,
+            returned.standard_output.0.len(),
+            returned.standard_error.0.len(),
         );
         return ExternalOutcome::Uncertain;
     };
     if envelope.id != expected_id {
         return ExternalOutcome::Uncertain;
     }
-    ExternalOutcome::Refused(Refusal {
+    ExternalOutcome::Refusal(Refusal {
         error_code: ErrorCode(envelope.error.code),
-        exit_status_option: returned
-            .status
-            .code()
-            .map(|code| ExitStatus(i64::from(code))),
+        exit_status_option: match returned.ending {
+            Ending::ExitCode(code) => Some(ExitStatus(code.0)),
+            Ending::Signaled(_) => None,
+        },
         message: Message(envelope.error.message),
     })
 }
@@ -383,7 +384,7 @@ fn decode_workspace(bytes: &[u8], session: &Session) -> ExternalOutcome {
     if envelope.id != "cli:workspace:create" || envelope.result.kind != "workspace_created" {
         return ExternalOutcome::Uncertain;
     }
-    ExternalOutcome::Created(Pane {
+    ExternalOutcome::Pane(Pane {
         session: session.clone(),
         pane_id: PaneId(envelope.result.root_pane.pane_id),
     })
@@ -424,7 +425,7 @@ fn decode_start(bytes: &[u8], pane_id: &str, name: &str, kind: &str) -> External
     {
         return ExternalOutcome::Uncertain;
     }
-    ExternalOutcome::Started(agent_state(&result.agent))
+    ExternalOutcome::State(agent_state(&result.agent))
 }
 
 fn decode_prompt(bytes: &[u8], pane_id: &str) -> ExternalOutcome {
@@ -638,11 +639,11 @@ mod tests {
         );
         assert_eq!(
             decode_start(minimal.as_bytes(), "w:p", "probe", "codex"),
-            ExternalOutcome::Started(State::Idle)
+            ExternalOutcome::State(State::Idle)
         );
         assert_eq!(
             decode_start(convenience.as_bytes(), "w:p", "probe", "codex"),
-            ExternalOutcome::Started(State::Idle)
+            ExternalOutcome::State(State::Idle)
         );
     }
 }

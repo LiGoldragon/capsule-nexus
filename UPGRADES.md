@@ -1,5 +1,12 @@
 # Upgrades
 
+## 0.13.0
+
+Use both Signal contracts with the pair. This release adopts the new Ethos
+and generated greetings; strings that can stand bare are refused in
+guillemets. Remove Configure.OutputLimit: Herdr calls use Signal’s existing
+limit and the configured timeout. The setting is not a pane Matrix field.
+
 ## 0.12.8 — generated public and meta greetings
 
 **Move all binary peers together.** Both sockets now greet with the digest

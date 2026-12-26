@@ -319,7 +319,7 @@ impl Actor {
     fn principal(&self) -> shared_translator::Principal {
         match self {
             Self::Owner(principal) => principal.clone(),
-            Self::Root(user_id) => shared_translator::Principal::Login(*user_id),
+            Self::Root(user_id) => shared_translator::Principal::UserId(*user_id),
         }
     }
 
@@ -375,7 +375,9 @@ impl PublicServing for Dispatcher {
             Err(session) => return Some(((), ResolvedCall::Observe(session))),
         };
         let principal = match authority {
-            PublicAuthority::Translator => shared_translator::Principal::Login(call.caller.user_id),
+            PublicAuthority::Translator => {
+                shared_translator::Principal::UserId(call.caller.user_id)
+            }
             PublicAuthority::Peer {
                 peer_id,
                 generation,
@@ -383,7 +385,7 @@ impl PublicServing for Dispatcher {
                 if &call.caller != caller {
                     return None;
                 }
-                shared_translator::Principal::Peer(peer_id.clone())
+                shared_translator::Principal::PeerId(peer_id.clone())
             }
             PublicAuthority::Unbound | PublicAuthority::Peer { .. } => {
                 return Some(((), ResolvedCall::UnboundPeer))
@@ -565,7 +567,7 @@ impl Capsule {
             sequence: signal_capsule_nexus::Sequence(self.next_creation_sequence),
         };
         let Some(next) = self.next_creation_sequence.checked_add(1) else {
-            return Err(signal_capsule_nexus::Outcome::StoreRefused(
+            return Err(signal_capsule_nexus::Outcome::StoreRefusal(
                 signal_capsule_nexus::StoreRefusal {
                     matrix_refusal: signal_capsule_nexus::MatrixRefusal(
                         signal_capsule_nexus::Message("creation sequence exhausted".into()),
@@ -593,7 +595,7 @@ impl Capsule {
         external: capsule_nexus_core::ExternalResult<signal_capsule_nexus::Pane>,
     ) -> Result<capsule_nexus_core::Completion, std::convert::Infallible> {
         let outcome = self.core.create(creation_id, external);
-        if let Ok(signal_capsule_nexus::Outcome::Created(pane)) = &outcome {
+        if let Ok(signal_capsule_nexus::Outcome::Pane(pane)) = &outcome {
             self.revisions.insert(pane.clone(), 1);
         }
         Ok(outcome)
@@ -765,7 +767,7 @@ impl Capsule {
     ) -> Result<capsule_nexus_core::Subscription, signal_capsule_nexus::Outcome> {
         use futures_util::StreamExt;
         let capacity = self.subscriber_capacity.ok_or_else(|| {
-            signal_capsule_nexus::Outcome::StoreRefused(signal_capsule_nexus::StoreRefusal {
+            signal_capsule_nexus::Outcome::StoreRefusal(signal_capsule_nexus::StoreRefusal {
                 matrix_refusal: signal_capsule_nexus::MatrixRefusal(signal_capsule_nexus::Message(
                     "subscriber capacity is not configured".into(),
                 )),
@@ -1426,7 +1428,7 @@ fn adopt_pending_creations(
                 creation.creation_id.clone(),
                 capsule_nexus_core::ExternalResult::Succeeded(pane.clone()),
             ),
-            Ok(signal_capsule_nexus::Outcome::Created(_))
+            Ok(signal_capsule_nexus::Outcome::Pane(_))
         ) {
             state.revisions.insert(pane, 1);
         }
@@ -1489,8 +1491,6 @@ pub struct ReadyCoreConfiguration {
     pub herdr: translator_contract::Program,
     /// How long one herdr call may run, a start apart.
     pub call_timeout: Duration,
-    /// The bytes of output kept of one herdr call.
-    pub output_limit: translator_contract::OutputLimit,
     pub polling: Duration,
     pub start_timeout: Duration,
     pub frame_capacity_bytes: usize,
@@ -1512,10 +1512,9 @@ impl BindingHerdr for ReadyCoreConfiguration {
         };
         emission_capsule_nexus::HerdrCall {
             program: self.herdr.clone(),
-            bounds: translator_contract::Bounds {
-                timeout: translator_contract::Timeout(milliseconds),
-                output_limit: self.output_limit,
-            },
+            process_timeout: translator_contract::Timeout(translator_contract::Milliseconds(
+                milliseconds,
+            )),
             herdr,
         }
     }
@@ -1523,10 +1522,9 @@ impl BindingHerdr for ReadyCoreConfiguration {
 
 #[derive(Clone, Default)]
 struct PartialConfiguration {
-    text_budget: Option<meta_signal_capsule_nexus::BudgetValue>,
+    text_budget: Option<meta_signal_capsule_nexus::TextBudget_Data>,
     herdr: Option<translator_contract::Program>,
     call_timeout: Option<Duration>,
-    output_limit: Option<translator_contract::OutputLimit>,
     polling: Option<Duration>,
     start_timeout: Option<Duration>,
     frame_capacity_bytes: Option<usize>,
@@ -1602,7 +1600,8 @@ impl ConfigurationStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if matches!(
             setting,
-            meta_signal_capsule_nexus::Set::Peer(_) | meta_signal_capsule_nexus::Set::RemovePeer(_)
+            meta_signal_capsule_nexus::Set::PeerBinding(_)
+                | meta_signal_capsule_nexus::Set::RemovePeer(_)
         ) {
             return self.configure_peer(setting);
         }
@@ -1615,10 +1614,10 @@ impl ConfigurationStore {
         let (name, valid) = match setting {
             meta_signal_capsule_nexus::Set::HerdrPath(value) => (
                 SettingName::HerdrPath,
-                std::path::Path::new(&value.0)
+                std::path::Path::new(&value)
                     .is_absolute()
                     .then(|| {
-                        candidate.herdr = Some(translator_contract::Program(value.0));
+                        candidate.herdr = Some(translator_contract::Program(value));
                     })
                     .is_some(),
             ),
@@ -1626,16 +1625,6 @@ impl ConfigurationStore {
                 SettingName::CallTimeout,
                 checked_duration(value.0)
                     .map(|value| candidate.call_timeout = Some(value))
-                    .is_some(),
-            ),
-            meta_signal_capsule_nexus::Set::OutputLimit(value) => (
-                SettingName::OutputLimit,
-                usize::try_from(value.0)
-                    .ok()
-                    .filter(|limit| *limit > 0)
-                    .map(|_| {
-                        candidate.output_limit = Some(translator_contract::OutputLimit(value.0));
-                    })
                     .is_some(),
             ),
             meta_signal_capsule_nexus::Set::TextBudget(value) => (
@@ -1684,7 +1673,7 @@ impl ConfigurationStore {
                     .map(|value| candidate.subscriber_capacity = Some(value))
                     .is_some(),
             ),
-            meta_signal_capsule_nexus::Set::Peer(_)
+            meta_signal_capsule_nexus::Set::PeerBinding(_)
             | meta_signal_capsule_nexus::Set::RemovePeer(_) => (SettingName::Peer, false),
         };
         if !valid {
@@ -1698,7 +1687,6 @@ impl ConfigurationStore {
         let validated = match (
             &candidate.herdr,
             &candidate.call_timeout,
-            &candidate.output_limit,
             &candidate.polling,
             &candidate.start_timeout,
             &candidate.frame_capacity_bytes,
@@ -1708,7 +1696,6 @@ impl ConfigurationStore {
             (
                 Some(herdr),
                 Some(call_timeout),
-                Some(output_limit),
                 Some(polling),
                 Some(start_timeout),
                 Some(frame_capacity_bytes),
@@ -1717,7 +1704,6 @@ impl ConfigurationStore {
             ) => Some(ReadyCoreConfiguration {
                 herdr: herdr.clone(),
                 call_timeout: *call_timeout,
-                output_limit: *output_limit,
                 polling: *polling,
                 start_timeout: *start_timeout,
                 frame_capacity_bytes: *frame_capacity_bytes,
@@ -1733,7 +1719,7 @@ impl ConfigurationStore {
                 .is_none()
         {
             if let Err(refusal) = bind_public() {
-                return Output::ConfigureRefused(ConfigurationRefusal::Unavailable(refusal));
+                return Output::ConfigureRefused(ConfigurationRefusal::BootstrapRefusal(refusal));
             }
         }
         *self.partial.write().unwrap_or_else(|p| p.into_inner()) = candidate;
@@ -1758,7 +1744,7 @@ impl ConfigurationStore {
         use meta_signal_capsule_nexus::{ConfigurationRefusal, Readiness};
         let applied = setting.clone();
         match setting {
-            meta_signal_capsule_nexus::Set::Peer(binding) => {
+            meta_signal_capsule_nexus::Set::PeerBinding(binding) => {
                 let caller = shared_translator::Caller {
                     user_id: binding.peer_identity.user_id,
                     process_id: binding.peer_identity.process_id,
@@ -1862,9 +1848,6 @@ fn readiness(candidate: &PartialConfiguration) -> meta_signal_capsule_nexus::Rea
     if candidate.call_timeout.is_none() {
         awaiting.push(SettingName::CallTimeout);
     }
-    if candidate.output_limit.is_none() {
-        awaiting.push(SettingName::OutputLimit);
-    }
     if candidate.start_timeout.is_none() {
         awaiting.push(SettingName::StartTimeout);
     }
@@ -1935,7 +1918,7 @@ mod tests {
     }
 
     fn login() -> shared_translator::Principal {
-        shared_translator::Principal::Login(shared_translator::UserId(i64::from(
+        shared_translator::Principal::UserId(shared_translator::UserId(i64::from(
             nix::unistd::getuid().as_raw(),
         )))
     }
@@ -2079,7 +2062,6 @@ mod tests {
         Arc::new(ReadyCoreConfiguration {
             herdr: translator_contract::Program("/test/herdr".into()),
             call_timeout: Duration::from_millis(15),
-            output_limit: translator_contract::OutputLimit(4096),
             polling: Duration::from_millis(10),
             start_timeout: Duration::from_millis(20),
             frame_capacity_bytes: 4096,
@@ -2088,7 +2070,7 @@ mod tests {
     }
 
     #[test]
-    fn an_emission_carries_the_herdr_and_the_bounds_the_nexus_keeps() {
+    fn an_emission_carries_the_herdr_and_the_timeout_the_nexus_keeps() {
         use emission_capsule_nexus::{AgentStart_Data, Timeout, Verb};
         let configuration = test_configuration();
         let listed = configuration.bind(emission_capsule_nexus::Herdr {
@@ -2100,11 +2082,8 @@ mod tests {
             translator_contract::Program("/test/herdr".into())
         );
         assert_eq!(
-            listed.bounds,
-            translator_contract::Bounds {
-                timeout: translator_contract::Timeout(15),
-                output_limit: translator_contract::OutputLimit(4096),
-            }
+            listed.process_timeout,
+            translator_contract::Timeout(translator_contract::Milliseconds(15))
         );
         let started = configuration.bind(emission_capsule_nexus::Herdr {
             session: signal_capsule_nexus::Session("main".into()),
@@ -2120,8 +2099,8 @@ mod tests {
             }),
         });
         assert_eq!(
-            started.bounds.timeout,
-            translator_contract::Timeout(27),
+            started.process_timeout,
+            translator_contract::Timeout(translator_contract::Milliseconds(27)),
             "the process deadline is the same value the Start will pass to Herdr"
         );
     }
@@ -2136,15 +2115,15 @@ mod tests {
     #[test]
     fn a_refused_program_does_not_replace_the_configured_one() {
         use core_meta_capsule_nexus::Output;
-        use meta_signal_capsule_nexus::{PathValue, Set, SettingName};
+        use meta_signal_capsule_nexus::{Set, SettingName};
         let store = ConfigurationStore::default();
         let path = "/test/herdr";
         assert!(matches!(
-            store.configure(Set::HerdrPath(PathValue(path.into())), || Ok(())),
+            store.configure(Set::HerdrPath(path.into()), || Ok(())),
             Output::Configured(_)
         ));
         let Output::ConfigureRefused(meta_signal_capsule_nexus::ConfigurationRefusal::Invalid(why)) =
-            store.configure(Set::HerdrPath(PathValue("relative".into())), || Ok(()))
+            store.configure(Set::HerdrPath("relative".into()), || Ok(()))
         else {
             panic!("a relative program was accepted");
         };
@@ -2159,10 +2138,10 @@ mod tests {
     fn the_nexus_keeps_a_valid_configured_budget_and_preserves_it_on_refusal() {
         use core_meta_capsule_nexus::Output;
         use meta_signal_capsule_nexus::{
-            BudgetValue, DepthLimit, Keeper, NodeLimit, Set, SettingName,
+            DepthLimit, Keeper, NodeLimit, Set, SettingName, TextBudget_Data,
         };
         let store = ConfigurationStore::default();
-        let budget = BudgetValue {
+        let budget = TextBudget_Data {
             node_limit: NodeLimit(20),
             depth_limit: DepthLimit(4),
         };
@@ -2172,7 +2151,7 @@ mod tests {
         };
         assert_eq!(answer.set, applied);
         assert_eq!(answer.keeper, Keeper::Nexus);
-        let invalid = Set::TextBudget(BudgetValue {
+        let invalid = Set::TextBudget(TextBudget_Data {
             node_limit: NodeLimit(1),
             depth_limit: DepthLimit(0),
         });
@@ -2204,7 +2183,7 @@ mod tests {
             },
         };
         assert!(matches!(
-            store.configure(Set::Peer(binding), || Ok(())),
+            store.configure(Set::PeerBinding(binding), || Ok(())),
             Output::Configured(_)
         ));
         assert_eq!(
@@ -2242,7 +2221,7 @@ mod tests {
         };
         assert!(matches!(
             store.configure(
-                Set::Peer(PeerBinding {
+                Set::PeerBinding(PeerBinding {
                     peer_id,
                     peer_identity: identity.clone(),
                 }),
@@ -2274,7 +2253,7 @@ mod tests {
         );
         assert!(matches!(
             dispatcher.configuration.configure(
-                Set::Peer(PeerBinding {
+                Set::PeerBinding(PeerBinding {
                     peer_id: peer_id.clone(),
                     peer_identity: PeerIdentity {
                         user_id: actual.user_id,
@@ -2288,7 +2267,7 @@ mod tests {
         let authority = dispatcher.configuration.peer(&actual);
         let accepted = dispatcher.admitted(&authority, &actual, public_query("any", &actual));
         assert!(
-            matches!(accepted, Some(((), ResolvedCall::Owned(shared_translator::Principal::Peer(bound), _))) if bound == peer_id),
+            matches!(accepted, Some(((), ResolvedCall::Owned(shared_translator::Principal::PeerId(bound), _))) if bound == peer_id),
             "matching kernel Caller admitted as its bound peer"
         );
         let forged = shared_translator::Caller {
@@ -2328,9 +2307,9 @@ mod tests {
             assert_eq!(request.lane, Lane::EmissionSignal);
             assert_eq!(request.kind, Kind::Request);
             std::thread::sleep(Duration::from_millis(100));
-            let answer = emission_capsule_nexus::Outcome::ExternalOutcome(
-                ExternalOutcome::Started(signal_capsule_nexus::State::Idle),
-            )
+            let answer = emission_capsule_nexus::Outcome::ExternalOutcome(ExternalOutcome::State(
+                signal_capsule_nexus::State::Idle,
+            ))
             .signalize()
             .expect("signalize answer");
             LaneWriting::write_lane_frame(
@@ -2352,7 +2331,7 @@ mod tests {
         let began = Instant::now();
         assert!(matches!(
             emitter.emit(&configuration, herdr.clone()),
-            Ok(ExternalOutcome::Started(signal_capsule_nexus::State::Idle))
+            Ok(ExternalOutcome::State(signal_capsule_nexus::State::Idle))
         ));
         assert!(began.elapsed() >= Duration::from_millis(90));
         timeout_peer.join().expect("timeout peer");
@@ -2441,7 +2420,7 @@ mod tests {
         answering.join().expect("declining translator");
         assert!(matches!(
             outcome,
-            Err(nexus_serving::Unobserved::Rejected(
+            Err(nexus_serving::Unobserved::Rejection(
                 nexus_serving::Rejection::Unadmitted
             ))
         ));
@@ -2474,7 +2453,7 @@ mod tests {
         let command = Command {
             agent_name: AgentName("probe".into()),
             agent_kind: AgentKind::Codex,
-            executable: Executable::Explicit(Program("/bin/true".into())),
+            executable: Executable::Program(Program("/bin/true".into())),
             string_vector: Vec::new(),
         };
         let queries = [
@@ -2558,8 +2537,8 @@ mod tests {
         ) -> EmissionResult {
             use emission_capsule_nexus::{ExternalOutcome, Verb};
             Ok(match herdr.verb {
-                Verb::WorkspaceCreate(_) => ExternalOutcome::Created(self.pane.clone()),
-                Verb::AgentStart(_) => ExternalOutcome::Started(signal_capsule_nexus::State::Busy),
+                Verb::WorkspaceCreate(_) => ExternalOutcome::Pane(self.pane.clone()),
+                Verb::AgentStart(_) => ExternalOutcome::State(signal_capsule_nexus::State::Busy),
                 Verb::PaneList => {
                     self.list_started.send(()).expect("announce list");
                     self.release_list
@@ -2610,7 +2589,7 @@ mod tests {
         );
         assert!(matches!(
             created,
-            signal_capsule_nexus::Output::Created(signal_capsule_nexus::Outcome::Created(_))
+            signal_capsule_nexus::Output::Created(signal_capsule_nexus::Outcome::Pane(_))
         ));
 
         let listing_dispatcher = Arc::clone(&dispatcher);
@@ -2628,7 +2607,7 @@ mod tests {
                 command: Command {
                     agent_name: AgentName("probe".into()),
                     agent_kind: AgentKind::Codex,
-                    executable: Executable::Explicit(Program("/bin/true".into())),
+                    executable: Executable::Program(Program("/bin/true".into())),
                     string_vector: Vec::new(),
                 },
                 label: Label("flow".into()),
@@ -2809,8 +2788,8 @@ mod tests {
         ) -> EmissionResult {
             use emission_capsule_nexus::{ExternalOutcome, Verb};
             Ok(match herdr.verb {
-                Verb::WorkspaceCreate(_) => ExternalOutcome::Created(self.pane.clone()),
-                Verb::AgentStart(_) => ExternalOutcome::Started(signal_capsule_nexus::State::Busy),
+                Verb::WorkspaceCreate(_) => ExternalOutcome::Pane(self.pane.clone()),
+                Verb::AgentStart(_) => ExternalOutcome::State(signal_capsule_nexus::State::Busy),
                 Verb::PaneList => {
                     self.list_start_timeouts
                         .lock()
@@ -2876,7 +2855,7 @@ mod tests {
         );
         assert!(matches!(
             created,
-            signal_capsule_nexus::Output::Created(signal_capsule_nexus::Outcome::Created(_))
+            signal_capsule_nexus::Output::Created(signal_capsule_nexus::Outcome::Pane(_))
         ));
         let started = dispatcher.dispatch(
             Input::Start(Start_Data {
@@ -2884,7 +2863,7 @@ mod tests {
                 command: Command {
                     agent_name: AgentName("probe".into()),
                     agent_kind: AgentKind::Codex,
-                    executable: Executable::Explicit(Program("/bin/true".into())),
+                    executable: Executable::Program(Program("/bin/true".into())),
                     string_vector: Vec::new(),
                 },
                 label: Label("flow".into()),
@@ -2920,7 +2899,7 @@ mod tests {
     fn ownership_is_partitioned_by_principal() {
         use signal_capsule_nexus::{Input, Outcome, Output};
         let (dispatcher, emitter, pane) = started_dispatcher(Vec::new());
-        let other = shared_translator::Principal::Peer(shared_translator::PeerId("other".into()));
+        let other = shared_translator::Principal::PeerId(shared_translator::PeerId("other".into()));
         assert_eq!(
             dispatcher
                 .dispatch_as(
@@ -3140,7 +3119,7 @@ mod tests {
         assert_eq!(
             dispatcher
                 .dispatch_as(
-                    shared_translator::Principal::Login(stranger),
+                    shared_translator::Principal::UserId(stranger),
                     Input::Close(pane.clone()),
                     test_configuration(),
                 )
@@ -3187,7 +3166,7 @@ mod tests {
                 command: Command {
                     agent_name: AgentName("probe".into()),
                     agent_kind: AgentKind::Codex,
-                    executable: Executable::Explicit(Program("/bin/true".into())),
+                    executable: Executable::Program(Program("/bin/true".into())),
                     string_vector: Vec::new(),
                 },
                 label: Label("flow".into()),
@@ -3345,7 +3324,7 @@ mod tests {
         use signal_capsule_nexus::{ErrorCode, Input, Message, Outcome, Output, Refusal, State};
         let (dispatcher, emitter, pane) = started_dispatcher(Vec::new());
         *emitter.close_outcome.lock().expect("close outcome") =
-            Some(ExternalOutcome::Refused(Refusal {
+            Some(ExternalOutcome::Refusal(Refusal {
                 error_code: ErrorCode("pane_not_found".into()),
                 message: Message("pane is already absent".into()),
                 exit_status_option: None,
@@ -3374,7 +3353,7 @@ mod tests {
         use signal_capsule_nexus::{ErrorCode, Input, Message, Outcome, Output, Refusal};
         let (dispatcher, emitter, pane) = started_dispatcher(Vec::new());
         *emitter.close_outcome.lock().expect("close outcome") =
-            Some(ExternalOutcome::Refused(Refusal {
+            Some(ExternalOutcome::Refusal(Refusal {
                 error_code: ErrorCode("workspace_busy".into()),
                 message: Message("still present".into()),
                 exit_status_option: None,
@@ -3388,7 +3367,7 @@ mod tests {
 
         assert!(matches!(
             dispatcher.dispatch(Input::Close(pane.clone()), Arc::clone(&configuration)),
-            Output::Closed(Outcome::Refused(ref refusal)) if refusal.error_code.0 == "workspace_busy"
+            Output::Closed(Outcome::Refusal(ref refusal)) if refusal.error_code.0 == "workspace_busy"
         ));
         assert!(matches!(
             dispatcher.dispatch(Input::List(pane.session), configuration),
@@ -3421,7 +3400,7 @@ mod tests {
                 }),
                 Arc::clone(&configuration),
             ),
-            Output::Created(Outcome::Created(_))
+            Output::Created(Outcome::Pane(_))
         ));
         assert!(matches!(
             dispatcher.dispatch(
@@ -3430,7 +3409,7 @@ mod tests {
                     command: Command {
                         agent_name: AgentName("probe".into()),
                         agent_kind: AgentKind::Codex,
-                        executable: Executable::Explicit(Program("/bin/true".into())),
+                        executable: Executable::Program(Program("/bin/true".into())),
                         string_vector: Vec::new(),
                     },
                     label: Label("flow".into()),
@@ -3482,7 +3461,7 @@ mod tests {
             assert!(matches!(
                 dispatcher
                     .configuration
-                    .configure(Set::Peer(binding), || Ok(())),
+                    .configure(Set::PeerBinding(binding), || Ok(())),
                 core_meta_capsule_nexus::Output::Configured(_)
             ));
         };
@@ -3607,7 +3586,9 @@ mod tests {
                 Delivery<capsule_nexus_wire::public_call::Output>,
             >(body)
             .expect("delivery"),
-            Delivery::End(signal::Conclusion::Faulted(ExchangeFault::GreetingExpected))
+            Delivery::End(signal::Conclusion::ExchangeFault(
+                ExchangeFault::GreetingExpected
+            ))
         );
         assert!(
             nexus_exchange::EndingFrameReading::read_frame_or_end(&mut reading, capacity)
@@ -3712,7 +3693,7 @@ mod tests {
         use signal_capsule_nexus::{Input, Output, Root, Session, Workspace};
         for reason in [
             Unobserved::Unsubmitted,
-            Unobserved::Rejected(nexus::Rejection::Undecodable),
+            Unobserved::Rejection(nexus::Rejection::Undecodable),
             Unobserved::Unanswered,
         ] {
             let dispatcher =
@@ -3793,11 +3774,10 @@ mod tests {
         /// and is not awaited.
         fn make_ready(&self) {
             use core_meta_capsule_nexus::{Input, Output};
-            use meta_signal_capsule_nexus::{ByteLimit, PathValue, Readiness, Set, Timeout};
+            use meta_signal_capsule_nexus::{ByteLimit, Readiness, Set, Timeout};
             let readiness = [
-                Set::HerdrPath(PathValue("/test/herdr".into())),
+                Set::HerdrPath("/test/herdr".into()),
                 Set::CallTimeout(Timeout(15)),
-                Set::OutputLimit(ByteLimit(4096)),
                 Set::StartTimeout(Timeout(20)),
                 Set::Polling(Timeout(10)),
                 Set::FrameCapacity(ByteLimit(4096)),
@@ -3829,7 +3809,7 @@ mod tests {
                         test_configuration()
                     )
                     .answered(),
-                Some(Output::Created(Outcome::Created(pane.clone())))
+                Some(Output::Created(Outcome::Pane(pane.clone())))
             );
             assert_eq!(
                 dispatcher
@@ -3933,7 +3913,7 @@ mod tests {
         signal_capsule_nexus::Command {
             agent_name: signal_capsule_nexus::AgentName("probe".into()),
             agent_kind: signal_capsule_nexus::AgentKind::Codex,
-            executable: signal_capsule_nexus::Executable::Explicit(signal_capsule_nexus::Program(
+            executable: signal_capsule_nexus::Executable::Program(signal_capsule_nexus::Program(
                 "/bin/true".into(),
             )),
             string_vector: Vec::new(),
@@ -4035,7 +4015,7 @@ mod tests {
         let pane = pane_for("root", "pane");
         let fixture = MetaFixture::ready(&pane);
         fixture.started_by(
-            shared_translator::Principal::Peer(shared_translator::PeerId("owner".into())),
+            shared_translator::Principal::PeerId(shared_translator::PeerId("owner".into())),
             &pane,
         );
         assert_eq!(
@@ -4119,7 +4099,7 @@ mod tests {
         let creator = another_login();
         assert_eq!(
             fixture.call(creator, Input::Create(workspace_of(&pane))),
-            Output::Created(Outcome::Created(pane.clone()))
+            Output::Created(Outcome::Pane(pane.clone()))
         );
         let dispatcher = &fixture.surface.dispatcher;
         assert_eq!(
@@ -4138,7 +4118,7 @@ mod tests {
         assert_eq!(
             dispatcher
                 .dispatch_as(
-                    shared_translator::Principal::Login(creator),
+                    shared_translator::Principal::UserId(creator),
                     signal_capsule_nexus::Input::Prompt(prompt_of(&pane)),
                     test_configuration()
                 )
@@ -4157,7 +4137,7 @@ mod tests {
         let pane = pane_for("stream", "pane");
         let fixture = MetaFixture::ready(&pane);
         fixture.started_by(
-            shared_translator::Principal::Peer(shared_translator::PeerId("owner".into())),
+            shared_translator::Principal::PeerId(shared_translator::PeerId("owner".into())),
             &pane,
         );
         let mut client = fixture.subscribe(pane.session.clone());

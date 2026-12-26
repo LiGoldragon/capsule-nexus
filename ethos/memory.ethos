@@ -5,5 +5,5 @@ Matrix
   PendingCreation.{ CreationId Principal Workspace } ]
 [ ]
 [ Answer.[ Succeeded
-            Failed.MatrixRefusal ] ]
+            MatrixRefusal ] ]
 [ ]

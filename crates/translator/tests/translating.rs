@@ -9,7 +9,7 @@ use shared_translator::placement::Place;
 use shared_translator::{
     FrameCapacity, FrameReading, FrameWriting, Restorable, Signal, Signalizable,
 };
-use signal::{Contracted, Delivery, Dispatch};
+use signal::{Delivery, Dispatch, Greeting};
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,7 +56,7 @@ impl Fixture {
         answer: impl FnOnce(Call) -> Response + Send + 'static,
     ) -> std::thread::JoinHandle<()>
     where
-        Call: Contracted + rkyv::Archive + Send + 'static,
+        Call: Greeting + rkyv::Archive + Send + 'static,
         Signal<Dispatch<Call>>: Restorable<Dispatch<Call>>,
         Response: rkyv::Archive + Send + 'static,
         Delivery<Response>: Signalizable,
@@ -184,10 +184,10 @@ fn ordinary_text_is_read_into_an_input_and_its_output_written_back_as_text() {
 #[test]
 fn every_meta_input_is_carried_whole_to_the_nexus() {
     use core_meta_capsule_nexus::{Configured_Data, Input, Output};
-    use meta_signal_capsule_nexus::{Keeper, PathValue, Readiness, Set};
+    use meta_signal_capsule_nexus::{Keeper, Readiness, Set};
     let fixture = Fixture::new();
     let configured = Output::Configured(Configured_Data {
-        set: Set::HerdrPath(PathValue("/usr/bin/herdr".into())),
+        set: Set::HerdrPath("/usr/bin/herdr".into()),
         keeper: Keeper::Nexus,
         readiness: Readiness::Ready,
     });
@@ -197,7 +197,7 @@ fn every_meta_input_is_carried_whole_to_the_nexus() {
         assert_eq!(call.caller.process_id.0, i64::from(std::process::id()));
         assert_eq!(
             call.meta_input.0,
-            Input::Configure(Set::HerdrPath(PathValue("/usr/bin/herdr".into())))
+            Input::Configure(Set::HerdrPath("/usr/bin/herdr".into()))
         );
         meta_call::Output::Answered(meta_payload::Output(answered))
     });

@@ -68,7 +68,6 @@ grep -q "^Invalid\..*$configuration" "$base/invalid.err"
 printf '{ one }\n' >"$configuration"
 "$meta" "Configure.HerdrPath.$base/herdr-fixture" >/dev/null
 "$meta" 'Configure.CallTimeout.50' >/dev/null
-"$meta" 'Configure.OutputLimit.1048576' >/dev/null
 "$meta" 'Configure.TextBudget.{ 1048576 64 }' >/dev/null
 "$meta" 'Configure.StartTimeout.1000' >/dev/null
 "$meta" 'Configure.Polling.100' >/dev/null

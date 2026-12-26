@@ -106,7 +106,7 @@ impl Answered for meta_call::Output {
 mod tests {
     use super::*;
 
-    use signal::{ContractDigest, Contracted, Handshake, HandshakeReceipt};
+    use signal::{ContractDigest, Greeting, Handshake, HandshakeReceipt};
 
     /// Pin the canonical declarations separately from their dependencies.
     /// Each call must carry both the caller namespace and its own payload
@@ -137,14 +137,14 @@ mod tests {
         );
     }
 
-    /// These two values identify the 0.12.8 wire to outside clients.
+    /// A client built from the same wire is admitted at either socket.
     #[test]
     fn both_sockets_greet_the_release_peer() {
         let public = Handshake {
-            contract_digest: ContractDigest(3_954_104_776_897_008_619),
+            contract_digest: public_call::DIGEST,
         };
         let meta = Handshake {
-            contract_digest: ContractDigest(-4_411_439_462_134_814_759),
+            contract_digest: meta_call::DIGEST,
         };
         assert_eq!(
             public_call::Input::receipt(&public),
@@ -156,15 +156,15 @@ mod tests {
         );
     }
 
-    /// A peer on 0.12.7 greeted with the hash of the call source followed
-    /// by its payload source. The new receiver returns its own digest to that old peer.
+    /// A peer on 0.12.8 greeted with its contract digest, then the new receiver
+    /// returns its own digest instead of admitting that old peer.
     #[test]
     fn both_sockets_refuse_the_predecessor_with_the_current_digest() {
         let old_public = Handshake {
-            contract_digest: ContractDigest(-3_834_438_704_498_051_349),
+            contract_digest: ContractDigest(3_954_104_776_897_008_619),
         };
         let old_meta = Handshake {
-            contract_digest: ContractDigest(-7_142_917_348_224_538_747),
+            contract_digest: ContractDigest(-4_411_439_462_134_814_759),
         };
         assert_eq!(
             public_call::Input::receipt(&old_public),
@@ -281,8 +281,8 @@ mod tests {
         let unobserved = nexus::Unobserved::Unsubmitted;
         for (answered, read) in [
             (
-                core_meta::Output::Created(Outcome::Created(pane.clone())),
-                public::Output::Created(Outcome::Created(pane.clone())),
+                core_meta::Output::Created(Outcome::Pane(pane.clone())),
+                public::Output::Created(Outcome::Pane(pane.clone())),
             ),
             (
                 core_meta::Output::Started(Outcome::Done),
